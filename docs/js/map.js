@@ -13,6 +13,7 @@ window.appState = {
         'Company': '#f58231',
         'Hospital': '#e6194b',
         'Government Agency': '#911eb4',
+        'Nonprofit': '#f032e6',
         'Other': '#008080'
     },
     colorPalette: [
@@ -101,7 +102,7 @@ function createMarkerIcon(color) {
 // Load Data
 async function loadData() {
     try {
-        const response = await fetch('data/index.json?v=2.0');
+        const response = await fetch('data/index.json?v=2.2');
         const json = await response.json();
         
         const data = json.data;

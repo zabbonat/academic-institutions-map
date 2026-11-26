@@ -55,6 +55,7 @@ def process_data(input_file):
         'company': 'Company',
         'hospital': 'Hospital',
         'government_agency': 'Government Agency',
+        'nonprofit': 'Nonprofit',
         'other': 'Other',
     }
     OWNERSHIP_LABELS = {
