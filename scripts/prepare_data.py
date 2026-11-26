@@ -13,7 +13,7 @@ NEEDED_COLS = {
     'ror_id', 'id', 'summary_stats', 'geo', 'country_code', 'topics',
     'lineage', 'display_name_acronyms', 'display_name_alternatives',
     'ror_names', 'display_name', 'works_count', 'cited_by_count',
-    'homepage_url', 'wikipedia_url', 'ror_info', 'founded_year_llm'
+    'homepage_url', 'wikipedia_url', 'ror_info', 'founded_year'
 }
 
 def safe_eval(val):
@@ -154,24 +154,24 @@ def process_data(input_file):
                     if val != str(row.get('display_name', '')):
                         alt_names.add(val)
 
-        # Extract founding year (ROR established first, fallback to founded_year_llm)
+        # Extract founding year (authoritative founded_year column: ROR / Wikidata / Wikipedia / Homepage)
         founded_year = None
-        ror_info_raw = row.get('ror_info')
-        if isinstance(ror_info_raw, str) and "'established':" in ror_info_raw:
-            m = EST_RE.search(ror_info_raw)
-            if m:
-                yr = int(m.group(1))
+        f_col = row.get('founded_year')
+        if pd.notna(f_col) and str(f_col).strip() != '':
+            try:
+                yr = int(float(f_col))
                 if 500 <= yr <= 2026:
                     founded_year = yr
+            except (ValueError, TypeError):
+                pass
         if founded_year is None:
-            f_llm = row.get('founded_year_llm')
-            if pd.notna(f_llm):
-                try:
-                    yr = int(float(f_llm))
+            ror_info_raw = row.get('ror_info')
+            if isinstance(ror_info_raw, str) and "'established':" in ror_info_raw:
+                m = EST_RE.search(ror_info_raw)
+                if m:
+                    yr = int(m.group(1))
                     if 500 <= yr <= 2026:
                         founded_year = yr
-                except (ValueError, TypeError):
-                    pass
 
         record = {
             "id": clean_id,
