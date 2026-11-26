@@ -43,7 +43,8 @@ function renderDetailContent(data) {
         html += `<div class="inst-alt-names">Also known as: ${data.a.join(', ')}</div>`;
     }
     
-    html += `<div class="inst-meta">${data.t || 'Unknown'} • ${data.o || 'Unknown'} • ${data.c || 'Unknown'}</div>`;
+    const foundedPart = data.y ? ` • Founded ${data.y}` : '';
+    html += `<div class="inst-meta">${data.t || 'Unknown'} • ${data.o || 'Unknown'} • ${data.c || 'Unknown'}${foundedPart}</div>`;
     html += '</div>';
 
     // Lineage Button (Only show if there are actual other institutions in the network)

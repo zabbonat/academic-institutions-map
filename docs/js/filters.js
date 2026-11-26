@@ -4,6 +4,8 @@ let activeFilters = {
     countries: new Set(),
     discipline: '',
     minWorks: 0,
+    maxWorks: Infinity,
+    dataMaxWorks: 1200000,
     lineageIds: null,
     lineageRootName: ''
 };
@@ -50,9 +52,10 @@ window.addEventListener('dataLoaded', (e) => {
     }
 });
 
-// Handle late fields update
+// Handle late fields update (fired once all chunks finish processing)
 window.addEventListener('fieldsUpdated', (e) => {
     buildDisciplineFilters(e.detail.fields);
+    applyFilters();
 });
 
 function setupDarkMode() {
@@ -261,16 +264,128 @@ function debounce(func, wait) {
 const debouncedApplyFilters = debounce(applyFilters, 150);
 
 function setupSlider() {
-    const slider = document.getElementById('works-slider');
-    const display = document.getElementById('works-slider-val');
-    if (!slider) return;
+    const minSlider = document.getElementById('works-min-slider');
+    const maxSlider = document.getElementById('works-max-slider');
+    const minInput = document.getElementById('works-min-input');
+    const maxInput = document.getElementById('works-max-input');
+    const fill = document.getElementById('works-range-fill');
+    const resetBtn = document.getElementById('reset-works-filter');
+    if (!minSlider || !maxSlider || !minInput || !maxInput) return;
 
-    slider.addEventListener('input', (e) => {
-        const val = parseInt(e.target.value, 10);
-        if (display) display.textContent = val.toLocaleString();
-        activeFilters.minWorks = val;
+    // Compute actual max works count from dataset
+    let maxW = 0;
+    const allData = window.appState.allData || [];
+    for (let i = 0; i < allData.length; i++) {
+        const w = allData[i].w || 0;
+        if (w > maxW) maxW = w;
+    }
+    if (maxW <= 0) maxW = 1200000;
+
+    activeFilters.dataMaxWorks = maxW;
+    activeFilters.minWorks = 0;
+    activeFilters.maxWorks = maxW;
+
+    minInput.max = maxW;
+    maxInput.max = maxW;
+    minInput.value = 0;
+    maxInput.value = maxW;
+
+    const sliderToWorks = (pos) => {
+        if (pos <= 0) return 0;
+        if (pos >= 1000) return maxW;
+        const raw = Math.pow(maxW + 1, pos / 1000) - 1;
+        let step = 1;
+        if (raw >= 100000) step = 1000;
+        else if (raw >= 10000) step = 500;
+        else if (raw >= 1000) step = 50;
+        else if (raw >= 100) step = 10;
+        return Math.min(maxW, Math.max(0, Math.round(raw / step) * step));
+    };
+
+    const worksToSlider = (val) => {
+        if (val <= 0) return 0;
+        if (val >= maxW) return 1000;
+        return Math.round(1000 * Math.log(val + 1) / Math.log(maxW + 1));
+    };
+
+    const updateVisuals = () => {
+        const pMin = (Number(minSlider.value) / 1000) * 100;
+        const pMax = (Number(maxSlider.value) / 1000) * 100;
+        if (fill) {
+            fill.style.left = `${pMin}%`;
+            fill.style.right = `${100 - pMax}%`;
+        }
+        // Keep left thumb reachable when both thumbs are near the right edge
+        minSlider.style.zIndex = Number(minSlider.value) > 900 ? '5' : '3';
+        maxSlider.style.zIndex = '4';
+
+        if (resetBtn) {
+            const isModified = activeFilters.minWorks > 0 || activeFilters.maxWorks < maxW;
+            resetBtn.style.display = isModified ? 'inline-block' : 'none';
+        }
+    };
+
+    minSlider.addEventListener('input', () => {
+        if (Number(minSlider.value) > Number(maxSlider.value)) {
+            minSlider.value = maxSlider.value;
+        }
+        const val = sliderToWorks(Number(minSlider.value));
+        activeFilters.minWorks = Math.min(val, activeFilters.maxWorks);
+        minInput.value = activeFilters.minWorks;
+        updateVisuals();
         debouncedApplyFilters();
     });
+
+    maxSlider.addEventListener('input', () => {
+        if (Number(maxSlider.value) < Number(minSlider.value)) {
+            maxSlider.value = minSlider.value;
+        }
+        const val = sliderToWorks(Number(maxSlider.value));
+        activeFilters.maxWorks = Math.max(val, activeFilters.minWorks);
+        maxInput.value = activeFilters.maxWorks;
+        updateVisuals();
+        debouncedApplyFilters();
+    });
+
+    const handleInputChange = () => {
+        let minVal = parseInt(minInput.value, 10);
+        let maxVal = parseInt(maxInput.value, 10);
+        if (isNaN(minVal) || minVal < 0) minVal = 0;
+        if (isNaN(maxVal) || maxVal > maxW) maxVal = maxW;
+        if (minVal > maxW) minVal = maxW;
+        if (maxVal < 0) maxVal = 0;
+        if (minVal > maxVal) {
+            const tmp = minVal;
+            minVal = maxVal;
+            maxVal = tmp;
+        }
+        activeFilters.minWorks = minVal;
+        activeFilters.maxWorks = maxVal;
+        minInput.value = minVal;
+        maxInput.value = maxVal;
+        minSlider.value = worksToSlider(minVal);
+        maxSlider.value = worksToSlider(maxVal);
+        updateVisuals();
+        debouncedApplyFilters();
+    };
+
+    minInput.addEventListener('change', handleInputChange);
+    maxInput.addEventListener('change', handleInputChange);
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            activeFilters.minWorks = 0;
+            activeFilters.maxWorks = maxW;
+            minInput.value = 0;
+            maxInput.value = maxW;
+            minSlider.value = 0;
+            maxSlider.value = 1000;
+            updateVisuals();
+            applyFilters();
+        });
+    }
+
+    updateVisuals();
 }
 
 function applyFilters() {
@@ -296,6 +411,7 @@ function applyFilters() {
         const hasCountryFilter = activeCountries.size > 0;
         const activeDiscipline = activeFilters.discipline;
         const minWorks = activeFilters.minWorks;
+        const maxWorks = activeFilters.maxWorks;
         const lineageIds = activeFilters.lineageIds;
         const hasLineageFilter = !!lineageIds;
 
@@ -308,7 +424,8 @@ function applyFilters() {
             if (!activeOwnerships.has(inst.o)) continue;
             if (hasCountryFilter && !activeCountries.has(inst.c)) continue;
             if (activeDiscipline && (!inst.f || !inst.f.includes(activeDiscipline))) continue;
-            if ((inst.w || 0) < minWorks) continue;
+            const w = inst.w || 0;
+            if (w < minWorks || w > maxWorks) continue;
             if (hasLineageFilter && (!inst.l || !inst.l.some(id => lineageIds.includes(id)))) continue;
 
             filteredData.push(inst);

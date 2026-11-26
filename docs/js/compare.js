@@ -80,6 +80,11 @@
                     </div>
 
                     <div class="compare-row">
+                        <div class="compare-label">Founded</div>
+                        <div class="compare-value ${otherInst && inst.y && otherInst.y && inst.y < otherInst.y ? 'highlight' : ''}">${inst.y || '—'}</div>
+                    </div>
+
+                    <div class="compare-row">
                         <div class="compare-label">Works Count</div>
                         <div class="compare-value ${otherInst && inst.w > otherInst.w ? 'highlight' : ''}">${(inst.w || 0).toLocaleString()}</div>
                     </div>

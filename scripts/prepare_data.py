@@ -2,9 +2,19 @@ import pandas as pd
 import json
 import ast
 import os
+import re
 import argparse
 import math
 from tqdm import tqdm
+
+EST_RE = re.compile(r"'established':\s*(\d+)")
+NEEDED_COLS = {
+    'ror_lat', 'ror_lng', 'institution_type_llm', 'ownership_llm',
+    'ror_id', 'id', 'summary_stats', 'geo', 'country_code', 'topics',
+    'lineage', 'display_name_acronyms', 'display_name_alternatives',
+    'ror_names', 'display_name', 'works_count', 'cited_by_count',
+    'homepage_url', 'wikipedia_url', 'ror_info', 'founded_year_llm'
+}
 
 def safe_eval(val):
     if val is None:
@@ -39,7 +49,7 @@ def process_data(input_file):
     if input_file.endswith('.parquet'):
         df = pd.read_parquet(input_file)
     else:
-        df = pd.read_csv(input_file, low_memory=False)
+        df = pd.read_csv(input_file, usecols=lambda c: c in NEEDED_COLS, low_memory=False)
     print(f"Loaded {len(df)} records.")
 
     df = df.dropna(subset=['ror_lat', 'ror_lng'])
@@ -144,6 +154,25 @@ def process_data(input_file):
                     if val != str(row.get('display_name', '')):
                         alt_names.add(val)
 
+        # Extract founding year (ROR established first, fallback to founded_year_llm)
+        founded_year = None
+        ror_info_raw = row.get('ror_info')
+        if isinstance(ror_info_raw, str) and "'established':" in ror_info_raw:
+            m = EST_RE.search(ror_info_raw)
+            if m:
+                yr = int(m.group(1))
+                if 500 <= yr <= 2026:
+                    founded_year = yr
+        if founded_year is None:
+            f_llm = row.get('founded_year_llm')
+            if pd.notna(f_llm):
+                try:
+                    yr = int(float(f_llm))
+                    if 500 <= yr <= 2026:
+                        founded_year = yr
+                except (ValueError, TypeError):
+                    pass
+
         record = {
             "id": clean_id,
             "n": str(row.get('display_name', '')),
@@ -151,6 +180,7 @@ def process_data(input_file):
             "c": get_id(country_map, country_name),
             "t": type_map[inst_type],
             "o": own_map[own],
+            "y": founded_year,
             "lat": clean_float(row.get('ror_lat')),
             "lng": clean_float(row.get('ror_lng')),
             "w": clean_float(row.get('works_count')),

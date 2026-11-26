@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=2.2">
+    <link rel="stylesheet" href="css/style.css?v=2.3">
 </head>
 <body>
 
@@ -99,10 +99,26 @@
                 </div>
 
                 <div class="filter-group">
-                    <h3>Min Works Count</h3>
-                    <div class="slider-container">
-                        <input type="range" id="works-slider" min="0" max="1200000" value="0" step="1000">
-                        <span id="works-slider-val">0</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <h3 style="margin-bottom: 0;">Works Count</h3>
+                        <button id="reset-works-filter" style="font-size: 0.75rem; cursor: pointer; background: none; border: 1px solid var(--border-color); padding: 2px 6px; border-radius: 4px; display: none; color: var(--text-main);">Reset</button>
+                    </div>
+                    <div class="range-inputs">
+                        <div class="range-input-field">
+                            <label for="works-min-input">Min</label>
+                            <input type="number" id="works-min-input" min="0" value="0" step="1">
+                        </div>
+                        <span class="range-sep">–</span>
+                        <div class="range-input-field">
+                            <label for="works-max-input">Max</label>
+                            <input type="number" id="works-max-input" min="0" value="1200000" step="1">
+                        </div>
+                    </div>
+                    <div class="dual-range-wrap">
+                        <div class="dual-range-track"></div>
+                        <div id="works-range-fill" class="dual-range-fill"></div>
+                        <input type="range" id="works-min-slider" min="0" max="1000" value="0" step="1" aria-label="Minimum works count">
+                        <input type="range" id="works-max-slider" min="0" max="1000" value="1000" step="1" aria-label="Maximum works count">
                     </div>
                 </div>
 
@@ -144,6 +160,7 @@
                     <button class="nav-tab active" data-view="map">🗺️ Map</button>
                     <button class="nav-tab" data-view="dashboard">📊 Dashboard</button>
                     <button class="nav-tab" data-view="network">🕸️ Network</button>
+                    <button class="nav-tab" data-view="temporal">⏳ Temporal Overview</button>
                 </div>
             </nav>
 
@@ -191,6 +208,61 @@
                     <div id="network-graph"></div>
                 </div>
             </div>
+
+            <div id="temporal-view" class="view-container hidden">
+                <div id="temporal-map"></div>
+                <div id="temporal-hover-tooltip" class="temporal-tooltip hidden"></div>
+
+                <!-- Top-left live stats overlay -->
+                <div class="temporal-stats-card">
+                    <div class="temporal-year-row">
+                        <div class="temporal-year-badge" id="temporal-year-display">—</div>
+                        <div id="temporal-step-badge" class="temporal-step-badge hidden">+0</div>
+                    </div>
+                    <div class="temporal-counts">
+                        <strong id="temporal-cum-count">0</strong> <span class="temporal-muted">of <span id="temporal-total-dated">0</span> dated institutions</span>
+                    </div>
+                    <div id="temporal-type-breakdown" class="temporal-type-breakdown"></div>
+                    <div id="temporal-notable" class="temporal-notable"></div>
+                    <label class="temporal-unknown-toggle">
+                        <input type="checkbox" id="temporal-include-unknown">
+                        <span>Include undated (<span id="temporal-unknown-count">0</span>)</span>
+                    </label>
+                </div>
+
+                <!-- Bottom timeline control bar -->
+                <div class="temporal-controls-bar">
+                    <div class="temporal-buttons">
+                        <button id="temporal-restart-btn" class="temporal-ctrl-btn" title="Restart from earliest institution">⏮</button>
+                        <button id="temporal-play-btn" class="temporal-ctrl-btn primary" title="Play / Pause">▶</button>
+                    </div>
+                    <div class="temporal-scrubber-area">
+                        <canvas id="temporal-sparkline" height="28"></canvas>
+                        <input type="range" id="temporal-year-slider" min="712" max="2025" value="712" step="1">
+                        <div class="temporal-axis-labels">
+                            <span id="temporal-min-year-label">712</span>
+                            <span id="temporal-mid-year-label">1500</span>
+                            <span id="temporal-max-year-label">2025</span>
+                        </div>
+                    </div>
+                    <div class="temporal-right-controls">
+                        <div class="temporal-field">
+                            <label for="temporal-year-input">Year</label>
+                            <input type="number" id="temporal-year-input" min="712" max="2025" value="712">
+                        </div>
+                        <div class="temporal-field">
+                            <label for="temporal-speed-select">Speed</label>
+                            <select id="temporal-speed-select">
+                                <option value="adaptive" selected>Adaptive</option>
+                                <option value="1">1 yr/step</option>
+                                <option value="5">5 yr/step</option>
+                                <option value="10">10 yr/step</option>
+                                <option value="25">25 yr/step</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </main>
 
         <!-- Detail Panel (Right Sidebar) -->
@@ -232,14 +304,15 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
     <!-- Custom Scripts -->
-    <script src="js/filters.js?v=2.2"></script>
-    <script src="js/detail.js?v=2.2"></script>
-    <script src="js/search.js?v=2.2"></script>
-    <script src="js/compare.js?v=2.2"></script>
-    <script src="js/ui.js?v=2.2"></script>
-    <script src="js/dashboard.js?v=2.2"></script>
-    <script src="js/network.js?v=2.2"></script>
-    <script src="js/map.js?v=2.2"></script>
+    <script src="js/filters.js?v=2.3"></script>
+    <script src="js/detail.js?v=2.3"></script>
+    <script src="js/search.js?v=2.3"></script>
+    <script src="js/compare.js?v=2.3"></script>
+    <script src="js/ui.js?v=2.3"></script>
+    <script src="js/dashboard.js?v=2.3"></script>
+    <script src="js/network.js?v=2.3"></script>
+    <script src="js/temporal.js?v=2.3"></script>
+    <script src="js/map.js?v=2.3"></script>
 
 </body>
 </html>

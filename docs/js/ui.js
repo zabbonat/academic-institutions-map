@@ -10,13 +10,19 @@
         sidebar.classList.add('collapsed');
         expandBtn.classList.remove('hidden');
         // Trigger map resize after transition
-        setTimeout(() => window.appState.map.invalidateSize(), 300);
+        setTimeout(() => {
+            window.appState.map.invalidateSize();
+            if (window.invalidateTemporalMap) window.invalidateTemporalMap();
+        }, 300);
     };
 
     expandBtn.onclick = () => {
         sidebar.classList.remove('collapsed');
         expandBtn.classList.add('hidden');
-        setTimeout(() => window.appState.map.invalidateSize(), 300);
+        setTimeout(() => {
+            window.appState.map.invalidateSize();
+            if (window.invalidateTemporalMap) window.invalidateTemporalMap();
+        }, 300);
     };
 
     // View Switching
@@ -37,10 +43,16 @@
                 }
             });
 
+            if (targetView !== 'temporal' && window.pauseTemporalPlayback) {
+                window.pauseTemporalPlayback();
+            }
+
             if (targetView === 'map') {
                 window.appState.map.invalidateSize();
             } else if (targetView === 'dashboard') {
                 if (window.renderDashboard) window.renderDashboard();
+            } else if (targetView === 'temporal') {
+                if (window.activateTemporalView) window.activateTemporalView();
             }
         };
     });
