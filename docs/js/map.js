@@ -102,7 +102,7 @@ function createMarkerIcon(color) {
 // Load Data
 async function loadData() {
     try {
-        const response = await fetch('data/index.json?v=2.4');
+        const response = await fetch('data/index.json?v=2.5');
         const json = await response.json();
         
         const data = json.data;
