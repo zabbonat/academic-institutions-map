@@ -2,6 +2,7 @@
     let countryChart = null;
     let typeChart = null;
     let ownershipChart = null;
+    let profitChart = null;
 
     window.addEventListener('filtersApplied', () => {
         const dashboardView = document.getElementById('dashboard-view');
@@ -58,6 +59,26 @@
             (chart) => ownershipChart = chart,
             ownColors
         );
+
+        // 4. Profit Status
+        const profitEl = document.getElementById('profit-chart');
+        if (profitEl) {
+            const profCounts = {};
+            data.forEach(d => {
+                if (d.p && d.p !== 'Unknown') {
+                    profCounts[d.p] = (profCounts[d.p] || 0) + 1;
+                }
+            });
+            const profColorMap = { 'Nonprofit': '#10b981', 'For-Profit': '#f97316' };
+            const profLabels = Object.keys(profCounts);
+            const profColors = profLabels.map((p, idx) => profColorMap[p] || window.appState.colorPalette[idx % window.appState.colorPalette.length]);
+            renderPieChart('profit-chart', profitChart,
+                profLabels,
+                Object.values(profCounts),
+                (chart) => profitChart = chart,
+                profColors
+            );
+        }
     };
 
     function renderBarChart(id, chartObj, labels, data, label, callback) {

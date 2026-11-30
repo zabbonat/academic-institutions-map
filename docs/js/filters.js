@@ -1,6 +1,7 @@
 let activeFilters = {
     types: new Set(),
     ownerships: new Set(),
+    profits: new Set(),
     countries: new Set(),
     discipline: '',
     minWorks: 0,
@@ -16,14 +17,16 @@ let currentSort = {
 };
 
 window.addEventListener('dataLoaded', (e) => {
-    const { types, countries, ownerships } = e.detail;
+    const { types, countries, ownerships, profits = [] } = e.detail;
     
-    // By default all types and ownerships are active
+    // By default all types, ownerships, and profit statuses are active
     activeFilters.types = new Set(types);
     activeFilters.ownerships = new Set(ownerships);
+    activeFilters.profits = new Set(profits);
     
     buildTypeFilters(types);
     buildOwnershipFilters(ownerships);
+    buildProfitFilters(profits);
     buildCountryFilters(countries);
     setupSlider();
     setupTableSorting();
@@ -159,6 +162,28 @@ function buildOwnershipFilters(ownerships) {
         label.querySelector('input').addEventListener('change', (e) => {
             if (e.target.checked) activeFilters.ownerships.add(own);
             else activeFilters.ownerships.delete(own);
+            debouncedApplyFilters();
+        });
+        
+        container.appendChild(label);
+    });
+}
+
+function buildProfitFilters(profits) {
+    const container = document.getElementById('profit-filters');
+    if (!container) return;
+    container.innerHTML = '';
+    profits.forEach(prof => {
+        const label = document.createElement('label');
+        label.className = 'country-label';
+        label.innerHTML = `
+            <input type="checkbox" checked value="${prof}">
+            ${prof}
+        `;
+        
+        label.querySelector('input').addEventListener('change', (e) => {
+            if (e.target.checked) activeFilters.profits.add(prof);
+            else activeFilters.profits.delete(prof);
             debouncedApplyFilters();
         });
         
@@ -407,6 +432,8 @@ function applyFilters() {
         // Cache active filters for fast access
         const activeTypes = activeFilters.types;
         const activeOwnerships = activeFilters.ownerships;
+        const activeProfits = activeFilters.profits;
+        const checkProfits = window.appState.profitMap && Object.keys(window.appState.profitMap).length > 0;
         const activeCountries = activeFilters.countries;
         const hasCountryFilter = activeCountries.size > 0;
         const activeDiscipline = activeFilters.discipline;
@@ -422,6 +449,7 @@ function applyFilters() {
             // Fast skip logic
             if (!activeTypes.has(inst.t)) continue;
             if (!activeOwnerships.has(inst.o)) continue;
+            if (checkProfits && !activeProfits.has(inst.p)) continue;
             if (hasCountryFilter && !activeCountries.has(inst.c)) continue;
             if (activeDiscipline && (!inst.f || !inst.f.includes(activeDiscipline))) continue;
             const w = inst.w || 0;

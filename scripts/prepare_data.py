@@ -9,20 +9,25 @@ from tqdm import tqdm
 
 EST_RE = re.compile(r"'established':\s*(\d+)")
 NEEDED_COLS = {
-    'ror_lat', 'ror_lng', 'institution_type_llm', 'ownership_llm',
+    'ror_lat', 'ror_lng', 'institution_type_llm', 'ownership_llm', 'profit_status_llm',
     'ror_id', 'id', 'summary_stats', 'geo', 'country_code', 'topics',
     'lineage', 'display_name_acronyms', 'display_name_alternatives',
     'ror_names', 'display_name', 'works_count', 'cited_by_count',
-    'homepage_url', 'wikipedia_url', 'ror_info', 'founded_year'
+    'homepage_url', 'wikipedia_url', 'ror_info', 'founded_year',
+    'founded_year_ror', 'founded_year_llm'
 }
+ENRICH_COLS = {
+    'id', 'ror_lat', 'ror_lng', 'summary_stats', 'geo', 'topics',
+    'lineage', 'display_name_acronyms', 'display_name_alternatives',
+    'ror_names', 'wikipedia_url', 'founded_year'
+}
+
 
 def safe_eval(val):
     if val is None:
         return None
-    # If it's already a container, return it
     if isinstance(val, (list, dict, set)):
         return val
-    # If it's a string, try to eval it
     if isinstance(val, str):
         if val == "" or val.lower() == 'nan':
             return None
@@ -30,21 +35,36 @@ def safe_eval(val):
             return ast.literal_eval(val)
         except (ValueError, SyntaxError):
             return val
-    # For other types, check for NaN safely
     try:
         if pd.isna(val):
             return None
     except (ValueError, TypeError):
-        # If pd.isna fails (e.g. on an array), it's probably not a scalar NaN
         return val
     return val
+
 
 def clean_float(val):
     if pd.isna(val) or math.isnan(val) or math.isinf(val):
         return None
     return int(val) if val.is_integer() else round(val, 4)
 
-def process_data(input_file):
+
+def parse_valid_year(val):
+    if val is None or pd.isna(val):
+        return None
+    s = str(val).strip()
+    if not s or s.lower() == 'nan':
+        return None
+    try:
+        yr = int(float(s))
+        if 500 <= yr <= 2026:
+            return yr
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+def process_data(input_file, catalog_file='institution_classified_LAST.csv'):
     print(f"Loading data from {input_file}...")
     if input_file.endswith('.parquet'):
         df = pd.read_parquet(input_file)
@@ -52,20 +72,32 @@ def process_data(input_file):
         df = pd.read_csv(input_file, usecols=lambda c: c in NEEDED_COLS, low_memory=False)
     print(f"Loaded {len(df)} records.")
 
+    # If input_file is a compact classification table without coordinates/metadata, enrich from master catalog
+    if 'ror_lat' not in df.columns or 'ror_lng' not in df.columns:
+        print(f"Enriching coordinates and metadata from {catalog_file} by 'id'...")
+        cat = pd.read_csv(catalog_file, usecols=lambda c: c in ENRICH_COLS, low_memory=False)
+        overlap_drop = [c for c in cat.columns if c in df.columns and c != 'id']
+        # Keep catalog's rich list-formatted lineage if input_file has semicolon strings or missing
+        if 'lineage' in overlap_drop:
+            overlap_drop.remove('lineage')
+            df = df.rename(columns={'lineage': 'lineage_compact'})
+        cat_clean = cat.drop(columns=overlap_drop)
+        df = df.merge(cat_clean, on='id', how='left')
+
     df = df.dropna(subset=['ror_lat', 'ror_lng'])
     print(f"Records after dropping missing coordinates: {len(df)}")
 
     os.makedirs('docs/data', exist_ok=True)
     index_data = []
 
-    # Enforce the strict LLM taxonomy (no fallback to legacy institution_type / ownership)
     TYPE_LABELS = {
         'university': 'University',
         'research_institute': 'Research Institute',
         'company': 'Company',
         'hospital': 'Hospital',
         'government_agency': 'Government Agency',
-        'nonprofit': 'Nonprofit',
+        'association': 'Association',
+        'funder': 'Funder',
         'other': 'Other',
     }
     OWNERSHIP_LABELS = {
@@ -73,10 +105,15 @@ def process_data(input_file):
         'private': 'Private',
         'hybrid': 'Hybrid',
     }
+    PROFIT_LABELS = {
+        'nonprofit': 'Nonprofit',
+        'forprofit': 'For-Profit',
+    }
 
     # Pre-seed canonical integer mappings for space efficiency and deterministic UI order
     type_map = {label: i for i, label in enumerate(TYPE_LABELS.values())}
     own_map = {label: i for i, label in enumerate(OWNERSHIP_LABELS.values())}
+    profit_map = {label: i for i, label in enumerate(PROFIT_LABELS.values())}
     country_map = {}
     skipped_taxonomy = 0
 
@@ -98,21 +135,25 @@ def process_data(input_file):
         inst_type = TYPE_LABELS[inst_type_llm]
         own = OWNERSHIP_LABELS[own_llm]
 
+        profit_raw = str(row.get('profit_status_llm', '')).strip().lower()
+        profit_label = PROFIT_LABELS.get(profit_raw)
+
         ror_id = str(row.get('ror_id', ''))
         if not ror_id or pd.isna(ror_id) or ror_id == 'nan':
             ror_id = str(row.get('id', '')).split('/')[-1]
             if not ror_id or ror_id == 'nan':
                 continue
-            
+
         clean_id = ror_id.split('/')[-1]
         summary_stats = safe_eval(row.get('summary_stats'))
-        if summary_stats is None: summary_stats = {}
+        if summary_stats is None:
+            summary_stats = {}
         geo = safe_eval(row.get('geo'))
-        if geo is None: geo = {}
-        
-        # Use full country name if available, fallback to code
+        if geo is None:
+            geo = {}
+
         country_name = geo.get('country') or row.get('country_code') or 'Unknown'
-        
+
         # Extract unique field names from topics
         topics = safe_eval(row.get('topics'))
         field_names = set()
@@ -122,48 +163,51 @@ def process_data(input_file):
                 if field_name:
                     field_names.add(field_name)
 
-        # Extract lineage (OpenAlex IDs)
+        # Extract lineage (supports Python list or semicolon-separated URLs)
         lineage = safe_eval(row.get('lineage'))
+        if lineage is None and 'lineage_compact' in row:
+            lineage = safe_eval(row.get('lineage_compact'))
         lineage_ids = []
         if isinstance(lineage, list):
             for l_url in lineage:
                 if isinstance(l_url, str):
-                    l_id = l_url.split('/')[-1]
+                    l_id = l_url.strip().split('/')[-1]
                     if l_id:
                         lineage_ids.append(l_id)
+        elif isinstance(lineage, str):
+            for part in lineage.split(';'):
+                l_id = part.strip().split('/')[-1]
+                if l_id:
+                    lineage_ids.append(l_id)
 
         # Extract alternative names and acronyms
         alt_names = set()
         acronyms = safe_eval(row.get('display_name_acronyms'))
         if isinstance(acronyms, list):
             for ac in acronyms:
-                if ac: alt_names.add(str(ac))
-        
+                if ac:
+                    alt_names.add(str(ac))
+
         alts = safe_eval(row.get('display_name_alternatives'))
         if isinstance(alts, list):
             for alt in alts:
-                if alt: alt_names.add(str(alt))
-        
-        # Also check ror_names if present (it's often more detailed)
+                if alt:
+                    alt_names.add(str(alt))
+
         ror_names = safe_eval(row.get('ror_names'))
         if isinstance(ror_names, list):
             for rn in ror_names:
                 if isinstance(rn, dict) and rn.get('value'):
-                    # Don't add if it's the same as main display name
                     val = str(rn.get('value'))
                     if val != str(row.get('display_name', '')):
                         alt_names.add(val)
 
-        # Extract founding year (authoritative founded_year column: ROR / Wikidata / Wikipedia / Homepage)
-        founded_year = None
-        f_col = row.get('founded_year')
-        if pd.notna(f_col) and str(f_col).strip() != '':
-            try:
-                yr = int(float(f_col))
-                if 500 <= yr <= 2026:
-                    founded_year = yr
-            except (ValueError, TypeError):
-                pass
+        # Extract founding year: ROR -> verified internet retrieval -> DeepSeek founded_year_llm -> ror_info fallback
+        founded_year = (
+            parse_valid_year(row.get('founded_year_ror'))
+            or parse_valid_year(row.get('founded_year'))
+            or parse_valid_year(row.get('founded_year_llm'))
+        )
         if founded_year is None:
             ror_info_raw = row.get('ror_info')
             if isinstance(ror_info_raw, str) and "'established':" in ror_info_raw:
@@ -180,6 +224,7 @@ def process_data(input_file):
             "c": get_id(country_map, country_name),
             "t": type_map[inst_type],
             "o": own_map[own],
+            "p": profit_map[profit_label] if profit_label is not None else None,
             "y": founded_year,
             "lat": clean_float(row.get('ror_lat')),
             "lng": clean_float(row.get('ror_lng')),
@@ -191,30 +236,29 @@ def process_data(input_file):
             "f": sorted(field_names) if field_names else None,
             "l": lineage_ids if lineage_ids else None
         }
-        
-        # Remove nulls to save space
+
         record = {k: v for k, v in record.items() if v is not None and v != '' and v != 'nan'}
         index_data.append(record)
 
-    # Wrap data with metadata (mappings)
     final_output = {
         "types": {v: k for k, v in type_map.items()},
         "ownerships": {v: k for k, v in own_map.items()},
+        "profits": {v: k for k, v in profit_map.items()},
         "countries": {v: k for k, v in country_map.items()},
         "data": index_data
     }
 
     print("Saving docs/data/index.json...")
     with open("docs/data/index.json", "w", encoding="utf-8") as f:
-        json.dump(final_output, f, separators=(',', ':')) # minified
-        
+        json.dump(final_output, f, separators=(',', ':'))
+
     print(f"Data prep complete! Kept: {len(index_data)}, Skipped (outside LLM taxonomy): {skipped_taxonomy}")
-    print(f"Types ({len(type_map)}): {list(type_map.keys())}, Ownerships ({len(own_map)}): {list(own_map.keys())}, Countries: {len(country_map)}")
-        
+    print(f"Types ({len(type_map)}): {list(type_map.keys())}, Ownerships ({len(own_map)}): {list(own_map.keys())}, Profits ({len(profit_map)}): {list(profit_map.keys())}, Countries: {len(country_map)}")
     print("Data preparation complete! Single optimized file created.")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('input_file', type=str, default='institution_classified_LAST.csv', nargs='?')
+    parser.add_argument('input_file', type=str, default=r'Settembre_Eliana\institution_classification_deepseekv4pro_november2026_complete.csv', nargs='?')
     args = parser.parse_args()
     process_data(args.input_file)

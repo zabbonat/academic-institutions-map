@@ -43,8 +43,9 @@ function renderDetailContent(data) {
         html += `<div class="inst-alt-names">Also known as: ${data.a.join(', ')}</div>`;
     }
     
+    const profitPart = data.p && data.p !== 'Unknown' ? ` • ${data.p}` : '';
     const foundedPart = data.y ? ` • Founded ${data.y}` : '';
-    html += `<div class="inst-meta">${data.t || 'Unknown'} • ${data.o || 'Unknown'} • ${data.c || 'Unknown'}${foundedPart}</div>`;
+    html += `<div class="inst-meta">${data.t || 'Unknown'} • ${data.o || 'Unknown'}${profitPart} • ${data.c || 'Unknown'}${foundedPart}</div>`;
     html += '</div>';
 
     // Lineage Button (Only show if there are actual other institutions in the network)

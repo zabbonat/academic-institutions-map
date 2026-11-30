@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=2.3">
+    <link rel="stylesheet" href="css/style.css?v=3.0">
 </head>
 <body>
 
@@ -72,6 +72,13 @@
                 <div class="filter-group">
                     <h3>Ownership</h3>
                     <div id="ownership-filters" class="checkbox-group">
+                        <!-- Checkboxes injected by JS -->
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <h3>Profit Status</h3>
+                    <div id="profit-filters" class="checkbox-group">
                         <!-- Checkboxes injected by JS -->
                     </div>
                 </div>
@@ -190,6 +197,10 @@
                         <h3>Ownership Structure</h3>
                         <canvas id="ownership-chart"></canvas>
                     </div>
+                    <div class="chart-card">
+                        <h3>Profit Status</h3>
+                        <canvas id="profit-chart"></canvas>
+                    </div>
                 </div>
             </div>
 
@@ -304,15 +315,15 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
     <!-- Custom Scripts -->
-    <script src="js/filters.js?v=2.6"></script>
-    <script src="js/detail.js?v=2.6"></script>
-    <script src="js/search.js?v=2.6"></script>
-    <script src="js/compare.js?v=2.6"></script>
-    <script src="js/ui.js?v=2.6"></script>
-    <script src="js/dashboard.js?v=2.6"></script>
-    <script src="js/network.js?v=2.6"></script>
-    <script src="js/temporal.js?v=2.6"></script>
-    <script src="js/map.js?v=2.6"></script>
+    <script src="js/filters.js?v=3.0"></script>
+    <script src="js/detail.js?v=3.0"></script>
+    <script src="js/search.js?v=3.0"></script>
+    <script src="js/compare.js?v=3.0"></script>
+    <script src="js/ui.js?v=3.0"></script>
+    <script src="js/dashboard.js?v=3.0"></script>
+    <script src="js/network.js?v=3.0"></script>
+    <script src="js/temporal.js?v=3.0"></script>
+    <script src="js/map.js?v=3.0"></script>
 
 </body>
 </html>

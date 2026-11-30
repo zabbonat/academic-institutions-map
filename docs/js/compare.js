@@ -75,6 +75,11 @@
                     </div>
 
                     <div class="compare-row">
+                        <div class="compare-label">Profit Status</div>
+                        <div class="compare-value">${inst.p || '—'}</div>
+                    </div>
+
+                    <div class="compare-row">
                         <div class="compare-label">Country</div>
                         <div class="compare-value">${inst.c}</div>
                     </div>

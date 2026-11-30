@@ -7,13 +7,15 @@ window.appState = {
     dataById: {}, // Quick lookup for detail panel and search
     typeMap: {},
     ownMap: {},
+    profitMap: {},
     colors: {
         'University': '#4363d8',
         'Research Institute': '#3cb44b',
         'Company': '#f58231',
         'Hospital': '#e6194b',
         'Government Agency': '#911eb4',
-        'Nonprofit': '#f032e6',
+        'Association': '#f032e6',
+        'Funder': '#eab308',
         'Other': '#008080'
     },
     colorPalette: [
@@ -102,22 +104,25 @@ function createMarkerIcon(color) {
 // Load Data
 async function loadData() {
     try {
-        const response = await fetch('data/index.json?v=2.6');
+        const response = await fetch('data/index.json?v=3.0');
         const json = await response.json();
         
         const data = json.data;
         const typeMap = json.types;
         const ownMap = json.ownerships;
+        const profitMap = json.profits || {};
         const countryMap = json.countries;
         
         window.appState.allData = data;
         window.appState.typeMap = typeMap;
         window.appState.ownMap = ownMap;
+        window.appState.profitMap = profitMap;
         window.appState.countryMap = countryMap;
         
         const uniqueTypes = Array.from(new Set(Object.values(typeMap)));
         const uniqueCountries = Array.from(new Set(Object.values(countryMap)));
         const uniqueOwnerships = Array.from(new Set(Object.values(ownMap)));
+        const uniqueProfits = Array.from(new Set(Object.values(profitMap)));
         const fieldsSet = new Set();
         const lineageCounts = {};
 
@@ -128,6 +133,7 @@ async function loadData() {
                 types: uniqueTypes,
                 countries: uniqueCountries,
                 ownerships: uniqueOwnerships,
+                profits: uniqueProfits,
                 fields: [] // Will be updated later or we can do a quick pass if small
             }
         }));
@@ -148,6 +154,7 @@ async function loadData() {
                 // Remap IDs
                 inst.t = typeMap[inst.t] || 'Unknown';
                 inst.o = ownMap[inst.o] || 'Unknown';
+                inst.p = inst.p != null ? (profitMap[inst.p] || 'Unknown') : 'Unknown';
                 inst.c = countryMap[inst.c] || 'Unknown';
                 
                 window.appState.dataById[inst.id] = inst;
