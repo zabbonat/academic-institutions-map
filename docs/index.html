@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=3.0">
+    <link rel="stylesheet" href="css/style.css?v=3.1">
 </head>
 <body>
 
@@ -154,21 +154,33 @@
                     </div>
                 </div>
             </div>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-credit-authors">D. Abbonato &amp; E. Diodati (2026)</div>
+                <div class="sidebar-credit-title">Identifying research institutes in bibliometric data</div>
+                <button type="button" id="sidebar-cite-btn" class="sidebar-cite-link">How to cite this work →</button>
+            </div>
         </aside>
 
         <!-- Main Content Area -->
         <main id="main-content">
             <!-- View Navigation -->
             <nav id="view-nav">
-                <div id="expand-sidebar" class="hidden" title="Expand Sidebar">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                <div class="nav-left">
+                    <div id="expand-sidebar" class="hidden" title="Expand Sidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </div>
+                    <div class="nav-tabs">
+                        <button class="nav-tab active" data-view="map">🗺️ Map</button>
+                        <button class="nav-tab" data-view="dashboard">📊 Dashboard</button>
+                        <button class="nav-tab" data-view="network">🕸️ Network</button>
+                        <button class="nav-tab" data-view="temporal">⏳ Temporal Overview</button>
+                    </div>
                 </div>
-                <div class="nav-tabs">
-                    <button class="nav-tab active" data-view="map">🗺️ Map</button>
-                    <button class="nav-tab" data-view="dashboard">📊 Dashboard</button>
-                    <button class="nav-tab" data-view="network">🕸️ Network</button>
-                    <button class="nav-tab" data-view="temporal">⏳ Temporal Overview</button>
-                </div>
+                <button type="button" id="open-cite-btn" class="cite-nav-btn" title="Cite this work">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"></path><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"></path></svg>
+                    <span>Cite</span>
+                </button>
             </nav>
 
             <!-- View Containers -->
@@ -304,6 +316,46 @@
                 </div>
             </div>
         </div>
+
+        <!-- Citation Modal -->
+        <div id="cite-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="cite-modal-title">
+            <div class="cite-container">
+                <div class="cite-header">
+                    <h2 id="cite-modal-title">Cite this work</h2>
+                    <button type="button" id="close-cite" class="cite-close-btn" aria-label="Close citation dialog">×</button>
+                </div>
+                <div class="cite-body">
+                    <div class="cite-paper-summary">
+                        <div class="cite-paper-title">Identifying research institutes in bibliometric data: A classification by organisational type and ownership</div>
+                        <div class="cite-paper-meta">Diletta Abbonato &amp; Eliana Diodati · <span class="cite-badge">Working paper, 2026</span></div>
+                    </div>
+
+                    <div class="cite-format-block">
+                        <div class="cite-format-header">
+                            <span class="cite-format-label">APA / Plain text</span>
+                            <button type="button" class="cite-action-btn" data-copy-target="cite-plain-text">Copy</button>
+                        </div>
+                        <div id="cite-plain-text" class="cite-box">Abbonato, D., &amp; Diodati, E. (2026). Identifying research institutes in bibliometric data: A classification by organisational type and ownership. Working paper.</div>
+                    </div>
+
+                    <div class="cite-format-block">
+                        <div class="cite-format-header">
+                            <span class="cite-format-label">BibTeX</span>
+                            <div class="cite-format-actions">
+                                <button type="button" id="download-bib-btn" class="cite-action-btn secondary">Download .bib</button>
+                                <button type="button" class="cite-action-btn" data-copy-target="cite-bibtex-text">Copy BibTeX</button>
+                            </div>
+                        </div>
+                        <pre id="cite-bibtex-text" class="cite-box cite-code">@unpublished{abbonato2026identifying,
+  author = {Abbonato, Diletta and Diodati, Eliana},
+  title  = {Identifying research institutes in bibliometric data: A classification by organisational type and ownership},
+  note   = {Working paper},
+  year   = {2026}
+}</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Libraries -->
@@ -319,7 +371,7 @@
     <script src="js/detail.js?v=3.0"></script>
     <script src="js/search.js?v=3.0"></script>
     <script src="js/compare.js?v=3.0"></script>
-    <script src="js/ui.js?v=3.0"></script>
+    <script src="js/ui.js?v=3.1"></script>
     <script src="js/dashboard.js?v=3.0"></script>
     <script src="js/network.js?v=3.0"></script>
     <script src="js/temporal.js?v=3.0"></script>

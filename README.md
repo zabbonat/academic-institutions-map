@@ -26,5 +26,19 @@ The website relies on pre-processed JSON files generated from a source pandas Da
    ```
    This will output the lightweight index, search documents, and full institution JSON files into the `docs/data/` directory.
 
+## Citation
+If you use this classification or dataset in your research, please cite:
+
+> Abbonato, D., & Diodati, E. (2026). *Identifying research institutes in bibliometric data: A classification by organisational type and ownership*. Working paper.
+
+```bibtex
+@unpublished{abbonato2026identifying,
+  author = {Abbonato, Diletta and Diodati, Eliana},
+  title  = {Identifying research institutes in bibliometric data: A classification by organisational type and ownership},
+  note   = {Working paper},
+  year   = {2026}
+}
+```
+
 ## License
 MIT License.
