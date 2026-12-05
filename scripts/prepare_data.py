@@ -6,6 +6,7 @@ import re
 import argparse
 import math
 from tqdm import tqdm
+from split_web_data import write_web_data
 
 EST_RE = re.compile(r"'established':\s*(\d+)")
 NEEDED_COLS = {
@@ -248,13 +249,12 @@ def process_data(input_file, catalog_file='institution_classified_LAST.csv'):
         "data": index_data
     }
 
-    print("Saving docs/data/index.json...")
-    with open("docs/data/index.json", "w", encoding="utf-8") as f:
-        json.dump(final_output, f, separators=(',', ':'))
+    print("Saving docs/data/core.json and docs/data/extra.json...")
+    write_web_data(final_output)
 
     print(f"Data prep complete! Kept: {len(index_data)}, Skipped (outside LLM taxonomy): {skipped_taxonomy}")
     print(f"Types ({len(type_map)}): {list(type_map.keys())}, Ownerships ({len(own_map)}): {list(own_map.keys())}, Profits ({len(profit_map)}): {list(profit_map.keys())}, Countries: {len(country_map)}")
-    print("Data preparation complete! Single optimized file created.")
+    print("Data preparation complete!")
 
 
 if __name__ == "__main__":

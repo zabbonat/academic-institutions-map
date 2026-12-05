@@ -18,6 +18,14 @@ window.showDetail = function(ror_id) {
     renderDetailContent(data);
 };
 
+// Links and alternative names arrive after the map: refresh an open panel
+window.addEventListener('extrasLoaded', () => {
+    if (currentDetailId && !document.getElementById('detail-panel').classList.contains('hidden')) {
+        const data = window.appState.dataById[currentDetailId];
+        if (data) renderDetailContent(data);
+    }
+});
+
 window.addEventListener('compareListUpdated', () => {
     if (currentDetailId && !document.getElementById('detail-panel').classList.contains('hidden')) {
         const data = window.appState.dataById[currentDetailId];
@@ -100,6 +108,7 @@ function renderDetailContent(data) {
     html += '<ul class="links-list">';
     if (data.u) html += `<li><a href="${data.u}" target="_blank">Homepage</a></li>`;
     if (data.wiki) html += `<li><a href="${data.wiki}" target="_blank">Wikipedia</a></li>`;
+    if (!window.appState.extrasLoaded) html += `<li class="links-loading">Loading homepage and Wikipedia links…</li>`;
     html += `<li><a href="https://ror.org/${data.id}" target="_blank">ROR</a></li>`;
     html += `<li><a href="https://openalex.org/institutions/ror:${data.id}" target="_blank">OpenAlex</a></li>`;
     html += '</ul>';

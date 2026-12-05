@@ -5,7 +5,7 @@ A static website for visualizing and exploring ~110,000 academic institutions wo
 ## Features
 - Interactive fullscreen Leaflet map with clustered markers.
 - Entirely client-side, zero backend required.
-- Fast, full-text search powered by FlexSearch.
+- Fast, full-text search powered by FlexSearch (a lighter name search on phones).
 - Detailed institution profiles with charts (Chart.js) and key metrics (works count, citations, h-index).
 - Filter by institution type, country, and minimum works count.
 
@@ -24,7 +24,7 @@ The website relies on pre-processed JSON files generated from a source pandas Da
    ```bash
    python scripts/prepare_data.py path/to/your/institution_classified.csv
    ```
-   This will output the lightweight index, search documents, and full institution JSON files into the `docs/data/` directory.
+   This writes two files into `docs/data/`: `core.json` (what the map, filters and charts need, loaded first) and `extra.json` (alternative names and links, loaded in the background).
 
 ## Citation
 If you use this classification or dataset in your research, please cite:

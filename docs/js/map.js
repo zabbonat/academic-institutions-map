@@ -1,13 +1,14 @@
 // Global State
 window.appState = {
     map: null,
-    clusterGroup: null,
+    clusterGroup: null, // L.layerGroup holding what is drawn for the current view
+    clusterIndex: null, // Supercluster index of the currently filtered institutions
     allData: [],
-    markersById: {},
     dataById: {}, // Quick lookup for detail panel and search
     typeMap: {},
     ownMap: {},
     profitMap: {},
+    extrasLoaded: false,
     colors: {
         'University': '#4363d8',
         'Research Institute': '#3cb44b',
@@ -24,6 +25,11 @@ window.appState = {
     ],
     compareList: [] // Stores IDs of institutions to compare
 };
+
+const DATA_VERSION = '4.0';
+
+// Clustering: same radius as before, single markers from zoom 14
+const CLUSTER_OPTIONS = { radius: 50, extent: 256, maxZoom: 13, minPoints: 2 };
 
 // Initialize Map
 function initMap() {
@@ -54,27 +60,10 @@ function initMap() {
         // Dark mode styling for OpenStreetMap tiles is handled via CSS (.leaflet-tile-pane)
     };
 
-    // Initialize MarkerClusterGroup
-    window.appState.clusterGroup = L.markerClusterGroup({
-        chunkedLoading: true,
-        maxClusterRadius: 50,
-        disableClusteringAtZoom: 14
-    });
+    window.appState.clusterGroup = L.layerGroup();
+    window.appState.clusterGroup.on('add', renderClusters);
     window.appState.map.addLayer(window.appState.clusterGroup);
-
-    // Mobile overlay toggle
-    if (window.innerWidth <= 768) {
-        const toggleBtn = L.DomUtil.create('div', 'mobile-overlay');
-        toggleBtn.innerHTML = '☰ Menu';
-        toggleBtn.onclick = () => {
-            document.getElementById('sidebar').classList.add('open');
-        };
-        document.getElementById('map-wrapper').appendChild(toggleBtn);
-        
-        document.getElementById('toggle-sidebar-mobile').onclick = () => {
-            document.getElementById('sidebar').classList.remove('open');
-        };
-    }
+    window.appState.map.on('moveend', renderClusters);
 }
 
 // Generate color for type
@@ -86,158 +75,281 @@ function getColorForType(type) {
     return window.appState.colors[type];
 }
 
-// Create custom SVG marker
+// One SVG pin icon per color, shared by all markers
+const iconCache = {};
 function createMarkerIcon(color) {
+    if (iconCache[color]) return iconCache[color];
     const svg = `
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="24px" height="24px">
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" stroke="#fff" stroke-width="1"/>
         </svg>`;
-    
-    return L.divIcon({
+
+    iconCache[color] = L.divIcon({
         className: 'custom-div-icon',
         html: svg,
         iconSize: [24, 24],
         iconAnchor: [12, 24]
     });
+    return iconCache[color];
+}
+
+function createClusterIcon(count) {
+    const size = count < 10 ? 'small' : count < 100 ? 'medium' : 'large';
+    return L.divIcon({
+        html: `<div><span>${count}</span></div>`,
+        className: `marker-cluster marker-cluster-${size}`,
+        iconSize: L.point(40, 40)
+    });
+}
+
+// Draw clusters and single markers for the visible part of the map
+function renderClusters() {
+    const state = window.appState;
+    const map = state.map;
+    const layer = state.clusterGroup;
+    if (!map || !layer || !state.clusterIndex || !map.hasLayer(layer)) return;
+
+    const b = map.getBounds().pad(0.25);
+    const bbox = [
+        Math.max(-180, b.getWest()),
+        Math.max(-85, b.getSouth()),
+        Math.min(180, b.getEast()),
+        Math.min(85, b.getNorth())
+    ];
+    const zoom = Math.round(map.getZoom());
+    const items = state.clusterIndex.getClusters(bbox, zoom);
+
+    layer.clearLayers();
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const [lng, lat] = item.geometry.coordinates;
+
+        if (item.properties && item.properties.cluster) {
+            const clusterId = item.properties.cluster_id;
+            const marker = L.marker([lat, lng], { icon: createClusterIcon(item.properties.point_count) });
+            marker.on('click', () => {
+                const target = Math.min(state.clusterIndex.getClusterExpansionZoom(clusterId), 14);
+                map.setView([lat, lng], target);
+            });
+            layer.addLayer(marker);
+        } else {
+            const inst = item.inst;
+            const marker = L.marker([lat, lng], { icon: createMarkerIcon(getColorForType(inst.t)) });
+            marker.on('click', () => {
+                if (window.showDetail) window.showDetail(inst.id);
+            });
+            layer.addLayer(marker);
+        }
+    }
+}
+
+// Rebuild the cluster index for a filtered list of institutions
+window.setMapInstitutions = function(list) {
+    const points = [];
+    for (let i = 0; i < list.length; i++) {
+        if (list[i]._pt) points.push(list[i]._pt);
+    }
+    window.appState.clusterIndex = new Supercluster(CLUSTER_OPTIONS).load(points);
+    renderClusters();
+    hideLoading();
+};
+
+// Loading overlay
+function setLoading(text) {
+    const el = document.getElementById('map-loading');
+    const txt = document.getElementById('map-loading-text');
+    if (el) el.classList.remove('hidden');
+    if (txt) txt.textContent = text;
+}
+
+function hideLoading() {
+    const el = document.getElementById('map-loading');
+    if (el) el.classList.add('hidden');
+}
+
+function showLoadError() {
+    const el = document.getElementById('map-loading');
+    if (!el) return;
+    el.classList.remove('hidden');
+    el.classList.add('error');
+    el.innerHTML = `
+        <div class="map-loading-text">Could not load the map data. Check your connection and try again.</div>
+        <button type="button" class="detail-btn" onclick="location.reload()">Reload</button>
+    `;
+}
+
+// Let the loading text paint; the timeout covers background tabs, where frames pause
+function nextFrame() {
+    return new Promise(resolve => {
+        requestAnimationFrame(() => setTimeout(resolve, 0));
+        setTimeout(resolve, 100);
+    });
+}
+
+// Fetch JSON and report the bytes received
+async function fetchJson(url, onProgress) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    if (!onProgress || !res.body || !res.body.getReader || typeof TextDecoder === 'undefined') {
+        return res.json();
+    }
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+        onProgress(received);
+    }
+    const bytes = new Uint8Array(received);
+    let pos = 0;
+    for (const c of chunks) {
+        bytes.set(c, pos);
+        pos += c.length;
+    }
+    return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+}
+
+// Build one object per institution from the columnar file
+function buildInstitutions(core) {
+    const C = core.cols;
+    const total = core.count;
+    const typeMap = core.types;
+    const ownMap = core.ownerships;
+    const profitMap = core.profits || {};
+    const countryMap = core.countries;
+    const fields = core.fields || [];
+
+    const data = new Array(total);
+    const dataById = {};
+    const lineageCounts = {};
+    const seenCoords = new Map(); // Track overlaps for jittering
+
+    for (let i = 0; i < total; i++) {
+        const inst = {
+            id: C.id[i],
+            n: C.n[i],
+            t: typeMap[C.t[i]] || 'Unknown',
+            o: ownMap[C.o[i]] || 'Unknown',
+            p: C.p[i] != null ? (profitMap[C.p[i]] || 'Unknown') : 'Unknown',
+            c: countryMap[C.c[i]] || 'Unknown',
+            lat: C.lat[i],
+            lng: C.lng[i],
+            w: C.w[i],
+            cb: C.cb[i],
+            h: C.h[i]
+        };
+        if (C.y[i]) inst.y = C.y[i];
+        if (C.f[i]) inst.f = C.f[i].map(k => fields[k]);
+        if (C.l[i]) {
+            inst.l = C.l[i];
+            for (let j = 0; j < inst.l.length; j++) {
+                lineageCounts[inst.l[j]] = (lineageCounts[inst.l[j]] || 0) + 1;
+            }
+        }
+
+        if (inst.lat && inst.lng) {
+            const coordKey = `${inst.lat},${inst.lng}`;
+            const count = seenCoords.get(coordKey) || 0;
+            seenCoords.set(coordKey, count + 1);
+
+            let displayLat = inst.lat;
+            let displayLng = inst.lng;
+            if (count > 0) {
+                // Tiny circular offset so overlapping markers stay selectable
+                const angle = count * (Math.PI * 2 / 8);
+                const radius = 0.0001 * Math.sqrt(count);
+                displayLat += Math.cos(angle) * radius;
+                displayLng += Math.sin(angle) * radius;
+            }
+            inst._pt = { geometry: { coordinates: [displayLng, displayLat] }, inst };
+        }
+
+        data[i] = inst;
+        dataById[inst.id] = inst;
+    }
+
+    return { data, dataById, lineageCounts, fields };
 }
 
 // Load Data
 async function loadData() {
     try {
-        const response = await fetch('data/index.json?v=3.0');
-        const json = await response.json();
-        
-        const data = json.data;
-        const typeMap = json.types;
-        const ownMap = json.ownerships;
-        const profitMap = json.profits || {};
-        const countryMap = json.countries;
-        
-        window.appState.allData = data;
-        window.appState.typeMap = typeMap;
-        window.appState.ownMap = ownMap;
-        window.appState.profitMap = profitMap;
-        window.appState.countryMap = countryMap;
-        
-        const uniqueTypes = Array.from(new Set(Object.values(typeMap)));
-        const uniqueCountries = Array.from(new Set(Object.values(countryMap)));
-        const uniqueOwnerships = Array.from(new Set(Object.values(ownMap)));
-        const uniqueProfits = Array.from(new Set(Object.values(profitMap)));
-        const fieldsSet = new Set();
-        const lineageCounts = {};
+        setLoading('Loading map data…');
+        const core = await fetchJson(`data/core.json?v=${DATA_VERSION}`, (bytes) => {
+            setLoading(`Loading map data… ${(bytes / 1e6).toFixed(1)} MB`);
+        });
 
-        // 1. Dispatch initial metadata so filters can build immediately
-        // We'll calculate fields and lineage counts during the chunked processing
-        window.dispatchEvent(new CustomEvent('dataLoaded', { 
-            detail: { 
-                types: uniqueTypes,
-                countries: uniqueCountries,
-                ownerships: uniqueOwnerships,
-                profits: uniqueProfits,
-                fields: [] // Will be updated later or we can do a quick pass if small
+        setLoading('Preparing the map…');
+        await nextFrame();
+
+        const { data, dataById, lineageCounts, fields } = buildInstitutions(core);
+        const state = window.appState;
+        state.allData = data;
+        state.dataById = dataById;
+        state.lineageCounts = lineageCounts;
+        state.typeMap = core.types;
+        state.ownMap = core.ownerships;
+        state.profitMap = core.profits || {};
+        state.countryMap = core.countries;
+
+        // Filters build their UI and apply once, which fills the map
+        window.dispatchEvent(new CustomEvent('dataLoaded', {
+            detail: {
+                types: Array.from(new Set(Object.values(core.types))),
+                countries: Array.from(new Set(Object.values(core.countries))),
+                ownerships: Array.from(new Set(Object.values(core.ownerships))),
+                profits: Array.from(new Set(Object.values(core.profits || {}))),
+                fields: fields
             }
         }));
 
-        // 2. Chunked processing
-        let index = 0;
-        const chunkSize = 2000;
-        const total = data.length;
-        const seenCoords = new Map(); // Track overlaps for jittering
-
-        function processChunk() {
-            const end = Math.min(index + chunkSize, total);
-            const batchMarkers = [];
-
-            for (; index < end; index++) {
-                const inst = data[index];
-                
-                // Remap IDs
-                inst.t = typeMap[inst.t] || 'Unknown';
-                inst.o = ownMap[inst.o] || 'Unknown';
-                inst.p = inst.p != null ? (profitMap[inst.p] || 'Unknown') : 'Unknown';
-                inst.c = countryMap[inst.c] || 'Unknown';
-                
-                window.appState.dataById[inst.id] = inst;
-
-                if (inst.f && Array.isArray(inst.f)) {
-                    inst.f.forEach(k => fieldsSet.add(k));
-                }
-
-                if (inst.l && Array.isArray(inst.l)) {
-                    inst.l.forEach(lid => {
-                        lineageCounts[lid] = (lineageCounts[lid] || 0) + 1;
-                    });
-                }
-                
-                if (inst.lat && inst.lng) {
-                    const coordKey = `${inst.lat},${inst.lng}`;
-                    const count = seenCoords.get(coordKey) || 0;
-                    seenCoords.set(coordKey, count + 1);
-
-                    let displayLat = inst.lat;
-                    let displayLng = inst.lng;
-
-                    if (count > 0) {
-                        // Apply a tiny jitter (random walk) to make overlapping markers selectable
-                        // We use a deterministic-ish offset based on count to avoid huge displacements
-                        const angle = count * (Math.PI * 2 / 8); // Spread in a circle
-                        const radius = 0.0001 * Math.sqrt(count);
-                        displayLat += Math.cos(angle) * radius;
-                        displayLng += Math.sin(angle) * radius;
-                    }
-
-                    const color = getColorForType(inst.t);
-                    const marker = L.marker([displayLat, displayLng], {
-                        icon: createMarkerIcon(color)
-                    });
-
-                    marker.ror_id = inst.id;
-                    marker.inst_data = inst;
-                    
-                    marker.on('click', () => {
-                        if (window.showDetail) window.showDetail(inst.id);
-                    });
-
-                    batchMarkers.push(marker);
-                    window.appState.markersById[inst.id] = marker;
-                }
-            }
-
-            if (batchMarkers.length > 0) {
-                window.appState.clusterGroup.addLayers(batchMarkers);
-            }
-
-            if (index < total) {
-                // Schedule next chunk
-                requestAnimationFrame(processChunk);
-            } else {
-                // Finished
-                window.appState.lineageCounts = lineageCounts;
-                // Update filters with fields
-                window.dispatchEvent(new CustomEvent('fieldsUpdated', { 
-                    detail: { fields: Array.from(fieldsSet) }
-                }));
-                console.log('All markers loaded');
-            }
-        }
-
-        // Start processing
-        requestAnimationFrame(processChunk);
-
+        loadExtras();
     } catch (error) {
         console.error('Error loading map data:', error);
+        showLoadError();
     }
 }
 
-// Fly to specific marker
-window.flyToInstitution = function(ror_id) {
-    const marker = window.appState.markersById[ror_id];
-    if (marker) {
-        window.appState.clusterGroup.zoomToShowLayer(marker, () => {
-            window.appState.map.flyTo(marker.getLatLng(), 15, { duration: 1.5 });
-        });
-        if (window.showDetail) window.showDetail(ror_id);
+// Alternative names and links, not needed to draw the map
+async function loadExtras() {
+    const state = window.appState;
+    try {
+        const extra = await fetchJson(`data/extra.json?v=${DATA_VERSION}`);
+        if (extra.count !== state.allData.length) throw new Error('extra.json does not match core.json');
+        const E = extra.cols;
+        for (let i = 0; i < state.allData.length; i++) {
+            const inst = state.allData[i];
+            if (E.a[i]) inst.a = E.a[i];
+            if (E.u[i]) inst.u = E.u[i];
+            if (E.wiki[i]) inst.wiki = E.wiki[i];
+        }
+        state.extrasLoaded = true;
+    } catch (error) {
+        console.error('Error loading extra data:', error);
+        state.extrasLoaded = 'failed';
     }
+    window.dispatchEvent(new CustomEvent('extrasLoaded'));
+}
+
+// Fly to specific institution
+window.flyToInstitution = function(ror_id) {
+    const inst = window.appState.dataById[ror_id];
+    if (!inst) return;
+    if (inst._pt) {
+        const map = window.appState.map;
+        const [lng, lat] = inst._pt.geometry.coordinates;
+        let target = L.latLng(lat, lng);
+        // On phones the detail sheet covers the lower part: keep the institution above it
+        if (window.matchMedia('(max-width: 768px)').matches) {
+            const shift = map.getSize().y * 0.3;
+            target = map.unproject(map.project(target, 15).add([0, shift]), 15);
+        }
+        map.flyTo(target, 15, { duration: 1.5 });
+    }
+    if (window.showDetail) window.showDetail(ror_id);
 };
 
 // Initialize on load

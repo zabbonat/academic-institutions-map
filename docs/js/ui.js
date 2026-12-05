@@ -1,12 +1,52 @@
+// Load a library only when a view needs it (keeps the first load light on phones)
+const loadedScripts = {};
+window.loadScriptOnce = function(url) {
+    if (!loadedScripts[url]) {
+        loadedScripts[url] = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = url;
+            script.onload = resolve;
+            script.onerror = () => {
+                delete loadedScripts[url];
+                reject(new Error(`Could not load ${url}`));
+            };
+            document.head.appendChild(script);
+        });
+    }
+    return loadedScripts[url];
+};
+
 (function() {
     const sidebar = document.getElementById('sidebar');
     const collapseBtn = document.getElementById('collapse-sidebar');
     const expandBtn = document.getElementById('expand-sidebar');
     const navTabs = document.querySelectorAll('.nav-tab');
     const viewContainers = document.querySelectorAll('.view-container');
+    const mobileQuery = window.matchMedia('(max-width: 768px)');
+
+    // Phone: the sidebar is a drawer over the map
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const mobileShowBtn = document.getElementById('mobile-show-results');
+
+    window.closeMobileSidebar = function() {
+        sidebar.classList.remove('open');
+    };
+
+    if (mobileMenuBtn) mobileMenuBtn.onclick = () => sidebar.classList.add('open');
+    if (backdrop) backdrop.onclick = window.closeMobileSidebar;
+    if (mobileShowBtn) mobileShowBtn.onclick = window.closeMobileSidebar;
+
+    window.addEventListener('filtersApplied', (e) => {
+        if (mobileShowBtn) mobileShowBtn.textContent = `Show ${e.detail.length.toLocaleString()} institutions`;
+    });
 
     // Sidebar Toggle
     collapseBtn.onclick = () => {
+        if (mobileQuery.matches) {
+            window.closeMobileSidebar();
+            return;
+        }
         sidebar.classList.add('collapsed');
         expandBtn.classList.remove('hidden');
         // Trigger map resize after transition
@@ -45,6 +85,10 @@
 
             if (targetView !== 'temporal' && window.pauseTemporalPlayback) {
                 window.pauseTemporalPlayback();
+            }
+
+            if (mobileQuery.matches) {
+                document.getElementById('detail-panel').classList.add('hidden');
             }
 
             if (targetView === 'map') {

@@ -6,7 +6,9 @@
     const searchResults = document.getElementById('network-search-results');
     const clearBtn = document.getElementById('clear-network');
 
-    window.renderNetwork = function(seedId) {
+    const VIS_NETWORK_URL = 'https://unpkg.com/vis-network/standalone/umd/vis-network.min.js';
+
+    window.renderNetwork = async function(seedId) {
         console.log('Rendering network for:', seedId);
         const allData = window.appState.dataById;
         const seed = allData[seedId];
@@ -16,6 +18,7 @@
         }
 
         try {
+            await window.loadScriptOnce(VIS_NETWORK_URL);
             placeholder.querySelector('p').style.display = 'none';
             if (clearBtn) clearBtn.style.display = 'block';
             container.style.display = 'block';

@@ -9,8 +9,7 @@ self.onmessage = function(e) {
         searchIndex = new FlexSearch.Document({
             document: {
                 id: "id",
-                index: ["n", "a"],
-                store: true
+                index: ["n", "a"]
             },
             tokenize: "forward",
             cache: true
@@ -36,13 +35,11 @@ self.onmessage = function(e) {
     if (type === 'search') {
         if (!searchIndex) return;
         
-        const results = searchIndex.search(query, 10, {
-            enrich: true
-        });
+        const results = searchIndex.search(query, 10);
 
         const matchedIds = new Set();
         results.forEach(fieldResult => {
-            fieldResult.result.forEach(r => matchedIds.add(r.id));
+            fieldResult.result.forEach(id => matchedIds.add(id));
         });
 
         self.postMessage({ type: 'results', query, ids: Array.from(matchedIds) });
