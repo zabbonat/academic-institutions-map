@@ -28,14 +28,14 @@ window.addEventListener('dataLoaded', (e) => {
     buildOwnershipFilters(ownerships);
     buildProfitFilters(profits);
     buildCountryFilters(countries);
+    buildDisciplineFilters(e.detail.fields || []);
     setupSlider();
     setupTableSorting();
     setupLineageControls();
     setupDarkMode();
-    
-    // Initial apply will happen after markers start loading
-    // but we can schedule a debounced one
-    debouncedApplyFilters();
+
+    // First apply fills the map
+    applyFilters();
 
     // Setup Top Institutions toggle
     const toggleTop = document.getElementById('toggle-top-institutions');
@@ -47,18 +47,13 @@ window.addEventListener('dataLoaded', (e) => {
             if (topContent.style.display === 'none') {
                 topContent.style.display = 'block';
                 topIcon.textContent = '▲';
+                updateTable(window.appState.currentFilteredData || []);
             } else {
                 topContent.style.display = 'none';
                 topIcon.textContent = '▼';
             }
         });
     }
-});
-
-// Handle late fields update (fired once all chunks finish processing)
-window.addEventListener('fieldsUpdated', (e) => {
-    buildDisciplineFilters(e.detail.fields);
-    applyFilters();
 });
 
 function setupDarkMode() {
@@ -426,7 +421,6 @@ function applyFilters() {
              return;
         }
 
-        const visibleMarkers = [];
         const filteredData = [];
         
         // Cache active filters for fast access
@@ -457,15 +451,9 @@ function applyFilters() {
             if (hasLineageFilter && (!inst.l || !inst.l.some(id => lineageIds.includes(id)))) continue;
 
             filteredData.push(inst);
-            const marker = window.appState.markersById[inst.id];
-            if (marker) visibleMarkers.push(marker);
         }
 
-        if (window.appState.clusterGroup) {
-            window.appState.clusterGroup.clearLayers();
-            // addLayers is optimized for large batches
-            window.appState.clusterGroup.addLayers(visibleMarkers);
-        }
+        if (window.setMapInstitutions) window.setMapInstitutions(filteredData);
 
         window.appState.currentFilteredData = filteredData;
         updateTable(filteredData);
@@ -478,10 +466,14 @@ function applyFilters() {
 function updateTable(data) {
     const tbody = document.querySelector('#top-institutions-table tbody');
     if (!tbody) return;
-    tbody.innerHTML = '';
 
     const subtitle = document.getElementById('top-inst-subtitle');
     if (subtitle) subtitle.textContent = `Showing top 50 of ${data.length.toLocaleString()} filtered institutions`;
+
+    // Sorting all institutions is slow on phones: only do it when the table is open
+    const content = document.getElementById('top-institutions-content');
+    if (content && content.style.display === 'none') return;
+    tbody.innerHTML = '';
 
     const sorted = [...data].sort((a, b) => {
         const valA = a[currentSort.column] || 0;

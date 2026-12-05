@@ -11,9 +11,12 @@
         }
     });
 
-    window.renderDashboard = function() {
+    const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+
+    window.renderDashboard = async function() {
         const data = window.appState.currentFilteredData || window.appState.allData;
         if (!data || data.length === 0) return;
+        await window.loadScriptOnce(CHART_JS_URL);
 
         // 1. Country Distribution
         const countryCounts = {};
