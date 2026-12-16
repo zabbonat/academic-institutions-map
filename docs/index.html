@@ -15,7 +15,7 @@
 
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=4.4">
+    <link rel="stylesheet" href="css/style.css?v=4.5">
 </head>
 <body>
 
@@ -250,6 +250,12 @@
                         <span class="slider"></span>
                         <span class="label">Heatmap</span>
                     </label>
+                    <div class="map-ctrl-divider"></div>
+                    <label class="toggle-switch" title="Filter counts, Top 50, and Dashboard analytics to the visible map area">
+                        <input type="checkbox" id="viewport-filter-toggle">
+                        <span class="slider"></span>
+                        <span class="label">📍 Area Filter</span>
+                    </label>
                 </div>
                 <div id="map"></div>
                 <div id="map-loading">
@@ -260,6 +266,15 @@
 
             <div id="dashboard-view" class="view-container hidden">
                 <div class="dashboard-scroll">
+                    <div class="dashboard-toolbar">
+                        <div class="dashboard-hint">💡 Click any chart bar or slice to filter • Click a country to inspect or filter</div>
+                        <div class="country-snapshot-picker">
+                            <select id="dashboard-country-select" aria-label="Select a country profile">
+                                <option value="">🏛️ Select Country Profile…</option>
+                            </select>
+                            <button type="button" id="open-country-snapshot-btn" class="mini-action-btn primary-outline" style="flex: initial;">🏛️ Country Profile</button>
+                        </div>
+                    </div>
                     <div id="dashboard-kpis" class="dashboard-kpis">
                         <div class="kpi-card">
                             <div class="kpi-label">Filtered Institutions</div>
@@ -284,27 +299,59 @@
                     </div>
                     <div class="dashboard-grid">
                         <div class="chart-card large">
-                            <h3>Distribution by Country (Top 15)</h3>
+                            <div class="chart-card-header">
+                                <h3>Distribution by Country (Top 15)</h3>
+                                <button type="button" class="png-export-btn" data-canvas="country-chart" data-title="Distribution by Country (Top 15)" title="Save chart as PNG">📸 PNG</button>
+                            </div>
                             <canvas id="country-chart"></canvas>
                         </div>
                         <div class="chart-card">
-                            <h3>Institution Types</h3>
+                            <div class="chart-card-header">
+                                <h3>Institution Types</h3>
+                                <button type="button" class="png-export-btn" data-canvas="type-chart" data-title="Institution Types" title="Save chart as PNG">📸 PNG</button>
+                            </div>
                             <canvas id="type-chart"></canvas>
                         </div>
                         <div class="chart-card">
-                            <h3>Ownership Structure</h3>
+                            <div class="chart-card-header">
+                                <h3>Ownership Structure</h3>
+                                <button type="button" class="png-export-btn" data-canvas="ownership-chart" data-title="Ownership Structure" title="Save chart as PNG">📸 PNG</button>
+                            </div>
                             <canvas id="ownership-chart"></canvas>
                         </div>
                         <div class="chart-card">
-                            <h3>Profit Status</h3>
+                            <div class="chart-card-header">
+                                <h3>Profit Status</h3>
+                                <button type="button" class="png-export-btn" data-canvas="profit-chart" data-title="Profit Status" title="Save chart as PNG">📸 PNG</button>
+                            </div>
                             <canvas id="profit-chart"></canvas>
                         </div>
                         <div class="chart-card">
-                            <h3>Scholarly Works by Institution Type</h3>
+                            <div class="chart-card-header">
+                                <h3>Scholarly Works by Institution Type</h3>
+                                <button type="button" class="png-export-btn" data-canvas="works-type-chart" data-title="Scholarly Works by Institution Type" title="Save chart as PNG">📸 PNG</button>
+                            </div>
                             <canvas id="works-type-chart"></canvas>
                         </div>
                         <div class="chart-card large">
-                            <h3>Top 12 Research Disciplines</h3>
+                            <div class="chart-card-header">
+                                <h3>Institution Type × Ownership Structure</h3>
+                                <button type="button" class="png-export-btn" data-canvas="type-ownership-chart" data-title="Institution Type by Ownership Structure" title="Save chart as PNG">📸 PNG</button>
+                            </div>
+                            <canvas id="type-ownership-chart"></canvas>
+                        </div>
+                        <div class="chart-card large">
+                            <div class="chart-card-header">
+                                <h3>Historical Founding Waves by Institution Type</h3>
+                                <button type="button" class="png-export-btn" data-canvas="historical-waves-chart" data-title="Historical Founding Waves by Institution Type" title="Save chart as PNG">📸 PNG</button>
+                            </div>
+                            <canvas id="historical-waves-chart"></canvas>
+                        </div>
+                        <div class="chart-card large">
+                            <div class="chart-card-header">
+                                <h3>Top 12 Research Disciplines</h3>
+                                <button type="button" class="png-export-btn" data-canvas="discipline-chart" data-title="Top 12 Research Disciplines" title="Save chart as PNG">📸 PNG</button>
+                            </div>
                             <canvas id="discipline-chart"></canvas>
                         </div>
                     </div>
@@ -323,8 +370,23 @@
                              <div id="network-search-results" class="hidden"></div>
                         </div>
                         <div id="network-toolbar" class="network-toolbar hidden">
-                            <span id="network-summary-text" class="network-summary-text"></span>
-                            <button type="button" id="network-map-lineage-btn" class="mini-action-btn primary-outline">🗺️ Map This Lineage</button>
+                            <div class="network-stats-wrap">
+                                <span id="network-summary-text" class="network-summary-text"></span>
+                                <div id="network-agg-pills" class="network-agg-pills"></div>
+                            </div>
+                            <div class="network-actions-wrap">
+                                <label class="network-color-select-wrap">
+                                    <span>Color:</span>
+                                    <select id="network-color-mode" aria-label="Color network nodes by">
+                                        <option value="type" selected>Type</option>
+                                        <option value="ownership">Ownership</option>
+                                        <option value="profit">Profit Status</option>
+                                        <option value="country">Country</option>
+                                    </select>
+                                </label>
+                                <button type="button" id="network-map-lineage-btn" class="mini-action-btn primary-outline" style="flex: initial;">🗺️ Map Lineage</button>
+                                <button type="button" id="network-export-png-btn" class="mini-action-btn" style="flex: initial;" title="Save network graph as PNG">📸 PNG</button>
+                            </div>
                         </div>
                     </div>
                     <div id="network-graph"></div>
@@ -350,6 +412,7 @@
                         <input type="checkbox" id="temporal-include-unknown">
                         <span>Include undated (<span id="temporal-unknown-count">0</span>)</span>
                     </label>
+                    <button type="button" id="temporal-export-png-btn" class="mini-action-btn temporal-png-btn" title="Save temporal distribution snapshot as PNG">📸 Save Snapshot PNG</button>
                 </div>
 
                 <!-- Bottom timeline control bar -->
@@ -422,8 +485,43 @@
                         <button id="close-compare" aria-label="Close comparison" style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--text-muted); padding: 0 4px;">×</button>
                     </div>
                 </div>
-                <div id="compare-content-view" class="compare-content">
-                    <!-- Content injected by JS -->
+                <div class="compare-scroll">
+                    <div id="compare-radar-section" class="compare-radar-section hidden">
+                        <div class="compare-radar-header">
+                            <span class="compare-radar-title">Multi-Metric Radar Profile (Normalized 0–100% of Leader)</span>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" id="toggle-compare-radar-btn" class="mini-action-btn" style="flex: initial;">Hide Chart</button>
+                                <button type="button" class="png-export-btn" data-canvas="compare-radar-chart" data-title="Institution Comparison Profile" title="Save radar chart as PNG">📸 PNG</button>
+                            </div>
+                        </div>
+                        <div id="compare-radar-canvas-wrap" class="compare-radar-canvas-wrap">
+                            <canvas id="compare-radar-chart"></canvas>
+                        </div>
+                    </div>
+                    <div id="compare-content-view" class="compare-content">
+                        <!-- Content injected by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Country Research Profile Modal -->
+        <div id="country-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="country-modal-title">
+            <div class="country-modal-container">
+                <div class="country-modal-header">
+                    <div class="country-modal-title-wrap">
+                        <span style="font-size: 1.25rem;">🏛️</span>
+                        <h2 id="country-modal-title">Country Research Profile</h2>
+                        <select id="country-modal-select" aria-label="Switch country profile"></select>
+                    </div>
+                    <div class="compare-header-actions">
+                        <button type="button" id="country-modal-filter-btn" class="mini-action-btn primary-outline">🗺️ Filter Map</button>
+                        <button type="button" id="country-modal-png-btn" class="mini-action-btn" title="Save country profile card as PNG">📸 PNG</button>
+                        <button type="button" id="close-country-modal" class="cite-close-btn" aria-label="Close country profile">×</button>
+                    </div>
+                </div>
+                <div id="country-modal-body" class="country-modal-body">
+                    <!-- Content injected by country.js -->
                 </div>
             </div>
         </div>
@@ -476,15 +574,16 @@
     <!-- Chart.js and vis-network are loaded when the Dashboard and Network views open -->
 
     <!-- Custom Scripts -->
-    <script src="js/filters.js?v=4.3"></script>
-    <script src="js/detail.js?v=4.2"></script>
-    <script src="js/search.js?v=4.1"></script>
-    <script src="js/compare.js?v=4.3"></script>
-    <script src="js/ui.js?v=4.4"></script>
-    <script src="js/dashboard.js?v=4.1"></script>
-    <script src="js/network.js?v=4.1"></script>
-    <script src="js/temporal.js?v=4.1"></script>
-    <script src="js/map.js?v=4.1"></script>
+    <script src="js/filters.js?v=4.5"></script>
+    <script src="js/detail.js?v=4.5"></script>
+    <script src="js/search.js?v=4.5"></script>
+    <script src="js/compare.js?v=4.5"></script>
+    <script src="js/ui.js?v=4.5"></script>
+    <script src="js/country.js?v=4.5"></script>
+    <script src="js/dashboard.js?v=4.5"></script>
+    <script src="js/network.js?v=4.5"></script>
+    <script src="js/temporal.js?v=4.5"></script>
+    <script src="js/map.js?v=4.5"></script>
 
 </body>
 </html>

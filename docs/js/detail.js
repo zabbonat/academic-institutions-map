@@ -1,4 +1,5 @@
 let currentDetailId = null;
+let similarScopeSameCountry = false;
 const MAX_COMPARE_ITEMS = 4;
 
 function syncInstUrlParam(ror_id) {
@@ -71,6 +72,61 @@ function flashCopiedButton(btn, label) {
     }, 1600);
 }
 
+// Fast single-pass peer recommender based on organizational taxonomy, disciplinary Jaccard overlap, and output scale
+function findSimilarInstitutions(target, sameCountryOnly, limit) {
+    const all = window.appState.allData || [];
+    const targetFields = new Set(target.f || []);
+    const targetFieldCount = targetFields.size;
+    const targetLogW = Math.log10((target.w || 0) + 10);
+    const targetLogH = Math.log10((target.h || 0) + 5);
+
+    const best = []; // Fixed small top-k buffer
+
+    for (let i = 0; i < all.length; i++) {
+        const cand = all[i];
+        if (cand.id === target.id) continue;
+        if (sameCountryOnly && cand.c !== target.c) continue;
+
+        let score = 0;
+        if (cand.t === target.t) score += 40;
+        if (cand.o === target.o) score += 20;
+        if (cand.p && target.p && cand.p === target.p) score += 12;
+
+        // Quick pre-check: skip low-taxonomy matches if buffer is full
+        if (best.length >= limit && score + 28 <= best[best.length - 1].score) continue;
+
+        if (targetFieldCount > 0 && cand.f && cand.f.length > 0) {
+            let inter = 0;
+            for (let j = 0; j < cand.f.length; j++) {
+                if (targetFields.has(cand.f[j])) inter++;
+            }
+            if (inter > 0) {
+                const union = targetFieldCount + cand.f.length - inter;
+                score += (inter / union) * 28;
+            }
+        } else if (targetFieldCount === 0 && (!cand.f || cand.f.length === 0)) {
+            score += 10;
+        }
+
+        const dW = Math.abs(Math.log10((cand.w || 0) + 10) - targetLogW);
+        const dH = Math.abs(Math.log10((cand.h || 0) + 5) - targetLogH);
+        score -= (dW * 6.5 + dH * 6.5);
+
+        if (best.length < limit) {
+            best.push({ inst: cand, score });
+            best.sort((a, b) => b.score - a.score);
+        } else if (score > best[best.length - 1].score) {
+            best[best.length - 1] = { inst: cand, score };
+            best.sort((a, b) => b.score - a.score);
+        }
+    }
+
+    return best.map(item => ({
+        inst: item.inst,
+        matchPct: Math.max(40, Math.min(99, Math.round(item.score)))
+    }));
+}
+
 function renderDetailContent(data) {
     const content = document.getElementById('detail-content');
     const esc = window.escapeHtml || (s => String(s ?? ''));
@@ -88,7 +144,10 @@ function renderDetailContent(data) {
 
     const profitPart = data.p && data.p !== 'Unknown' ? ` • ${esc(data.p)}` : '';
     const foundedPart = data.y ? ` • Founded ${esc(data.y)}` : '';
-    html += `<div class="inst-meta">${esc(data.t || 'Unknown')} • ${esc(data.o || 'Unknown')}${profitPart} • ${esc(data.c || 'Unknown')}${foundedPart}</div>`;
+    const countryPart = data.c && data.c !== 'Unknown'
+        ? `<button type="button" id="detail-country-profile-btn" class="inline-country-btn" title="Open Country Research Profile for ${esc(data.c)}">${esc(data.c)} 🏛️</button>`
+        : 'Unknown';
+    html += `<div class="inst-meta">${esc(data.t || 'Unknown')} • ${esc(data.o || 'Unknown')}${profitPart} • ${countryPart}${foundedPart}</div>`;
 
     html += `
         <div class="detail-id-row">
@@ -183,7 +242,45 @@ function renderDetailContent(data) {
     html += `<li><a href="https://openalex.org/institutions/ror:${encodeURIComponent(data.id)}" target="_blank" rel="noopener noreferrer">OpenAlex Profile ↗</a></li>`;
     html += '</ul>';
 
+    // Similar Institutions (#7)
+    const similarPeers = findSimilarInstitutions(data, similarScopeSameCountry, 5);
+    html += `
+        <div class="similar-header-row">
+            <h3 class="section-title" style="margin: 0; border: none; padding: 0;">Similar Institutions</h3>
+            <div class="similar-scope-toggle">
+                <button type="button" class="scope-pill ${!similarScopeSameCountry ? 'active' : ''}" data-scope="world">🌍 World</button>
+                <button type="button" class="scope-pill ${similarScopeSameCountry ? 'active' : ''}" data-scope="country">🏳️ Same Country</button>
+            </div>
+        </div>
+        <div class="similar-list">
+            ${similarPeers.length === 0 ? `<div class="inst-meta">No matching peers found in this scope.</div>` : similarPeers.map(({ inst, matchPct }) => {
+                const pColor = window.getColorForType ? window.getColorForType(inst.t) : '#4363d8';
+                const peerInCompare = window.appState.compareList.includes(inst.id);
+                return `
+                    <div class="similar-item">
+                        <div class="similar-item-main" data-id="${esc(inst.id)}">
+                            <div class="similar-item-title">
+                                <span class="color-dot" style="background:${pColor}; width:8px; height:8px; flex-shrink:0;"></span>
+                                <span class="similar-name">${esc(inst.n)}</span>
+                            </div>
+                            <div class="similar-meta">${esc(inst.c)} • ${(inst.w || 0).toLocaleString()} works • h=${inst.h || 0} • <span class="match-pct">${matchPct}% match</span></div>
+                        </div>
+                        <button type="button" class="similar-compare-btn ${peerInCompare ? 'active' : ''}" data-peer-id="${esc(inst.id)}" title="Compare side-by-side with ${esc(data.n)}">⚖️</button>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+
     content.innerHTML = html;
+
+    // Country Profile trigger
+    const countryProfileBtn = document.getElementById('detail-country-profile-btn');
+    if (countryProfileBtn) {
+        countryProfileBtn.onclick = () => {
+            if (window.openCountryProfile) window.openCountryProfile(data.c);
+        };
+    }
 
     // Copy ROR button
     const copyRorBtn = document.getElementById('copy-ror-btn');
@@ -246,6 +343,47 @@ function renderDetailContent(data) {
                     document.getElementById('detail-panel').classList.add('hidden');
                 }
             }
+        };
+    });
+
+    // Similar Institutions scope toggle, click-to-fly, and 1-click pair comparison
+    content.querySelectorAll('.scope-pill').forEach(pill => {
+        pill.onclick = () => {
+            similarScopeSameCountry = pill.dataset.scope === 'country';
+            renderDetailContent(data);
+        };
+    });
+
+    content.querySelectorAll('.similar-item-main[data-id]').forEach(item => {
+        item.onclick = () => {
+            const peerId = item.dataset.id;
+            if (window.flyToInstitution) window.flyToInstitution(peerId);
+        };
+    });
+
+    content.querySelectorAll('.similar-compare-btn[data-peer-id]').forEach(btn => {
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            const peerId = btn.dataset.peerId;
+            const list = window.appState.compareList;
+
+            // Ensure current institution is in compare list too when pairing
+            if (!list.includes(data.id) && list.length < MAX_COMPARE_ITEMS) {
+                list.push(data.id);
+            }
+
+            const peerIdx = list.indexOf(peerId);
+            if (peerIdx > -1) {
+                list.splice(peerIdx, 1);
+            } else {
+                if (list.length >= MAX_COMPARE_ITEMS) {
+                    alert(`You can compare up to ${MAX_COMPARE_ITEMS} institutions at once.`);
+                    return;
+                }
+                list.push(peerId);
+            }
+            renderDetailContent(data);
+            window.dispatchEvent(new CustomEvent('compareListUpdated'));
         };
     });
 

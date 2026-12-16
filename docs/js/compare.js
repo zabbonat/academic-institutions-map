@@ -6,8 +6,35 @@
     const compareView = document.getElementById('compare-content-view');
     const shareCompareBtn = document.getElementById('share-compare-btn');
     const clearCompareBtn = document.getElementById('clear-compare-btn');
+    const radarSection = document.getElementById('compare-radar-section');
+    const radarWrap = document.getElementById('compare-radar-canvas-wrap');
+    const toggleRadarBtn = document.getElementById('toggle-compare-radar-btn');
+
+    const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+    const SERIES_COLORS = [
+        { stroke: '#3b82f6', fill: 'rgba(59, 130, 246, 0.18)' },
+        { stroke: '#10b981', fill: 'rgba(16, 185, 129, 0.18)' },
+        { stroke: '#f59e0b', fill: 'rgba(245, 158, 11, 0.18)' },
+        { stroke: '#ec4899', fill: 'rgba(236, 72, 153, 0.18)' }
+    ];
+
+    let radarChart = null;
+    let isRadarCollapsed = false;
 
     window.addEventListener('compareListUpdated', updateUI);
+    window.addEventListener('themeChanged', () => {
+        if (!compareModal.classList.contains('hidden')) {
+            renderComparison();
+        }
+    });
+
+    if (toggleRadarBtn && radarWrap) {
+        toggleRadarBtn.onclick = () => {
+            isRadarCollapsed = !isRadarCollapsed;
+            radarWrap.classList.toggle('hidden', isRadarCollapsed);
+            toggleRadarBtn.textContent = isRadarCollapsed ? 'Show Chart' : 'Hide Chart';
+        };
+    }
 
     window.openComparisonModal = function() {
         renderComparison();
@@ -80,12 +107,102 @@
         return inst.l.filter(lid => otherIds.has(lid)).length;
     }
 
+    async function renderRadar(data) {
+        if (!radarSection) return;
+        if (data.length < 2) {
+            radarSection.classList.add('hidden');
+            if (radarChart) {
+                radarChart.destroy();
+                radarChart = null;
+            }
+            return;
+        }
+
+        radarSection.classList.remove('hidden');
+        await window.loadScriptOnce(CHART_JS_URL);
+
+        const canvas = document.getElementById('compare-radar-chart');
+        if (!canvas) return;
+        if (radarChart) radarChart.destroy();
+
+        const rawMetrics = data.map(d => {
+            const w = d.w || 0;
+            const cb = d.cb || 0;
+            const cpp = w > 0 ? cb / w : 0;
+            const h = d.h || 0;
+            const fields = (d.f && d.f.length) || 0;
+            return [w, cb, cpp, h, fields];
+        });
+
+        const maxes = [0, 1, 2, 3, 4].map(col => Math.max(1e-9, ...rawMetrics.map(m => m[col])));
+        const axisLabels = ['Works', 'Citations', 'Citations / Work', 'h-index', 'Disciplines'];
+
+        const isDark = document.body.classList.contains('dark-mode');
+        const textColor = isDark ? '#e5e7eb' : '#374151';
+        const gridColor = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.09)';
+
+        const datasets = data.map((inst, idx) => {
+            const c = SERIES_COLORS[idx % SERIES_COLORS.length];
+            const raw = rawMetrics[idx];
+            return {
+                label: inst.n.length > 34 ? inst.n.slice(0, 31) + '…' : inst.n,
+                data: raw.map((val, col) => Math.round((val / maxes[col]) * 100)),
+                rawValues: raw,
+                borderColor: c.stroke,
+                backgroundColor: c.fill,
+                pointBackgroundColor: c.stroke,
+                borderWidth: 2,
+                pointRadius: 3
+            };
+        });
+
+        radarChart = new Chart(canvas.getContext('2d'), {
+            type: 'radar',
+            data: {
+                labels: axisLabels,
+                datasets
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        min: 0,
+                        max: 100,
+                        ticks: { display: false, stepSize: 25 },
+                        grid: { color: gridColor },
+                        angleLines: { color: gridColor },
+                        pointLabels: { color: textColor, font: { size: 11, weight: '600' } }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { color: textColor, boxWidth: 12, font: { size: 11 } }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const raw = ctx.dataset.rawValues[ctx.dataIndex];
+                                const formatted = ctx.dataIndex === 2
+                                    ? raw.toFixed(1)
+                                    : Math.round(raw).toLocaleString();
+                                return `${ctx.dataset.label}: ${formatted} (${ctx.parsed.r}% of leader)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     function renderComparison() {
         const esc = window.escapeHtml || (s => String(s ?? ''));
         const ids = window.appState.compareList;
         const data = ids.map(id => window.appState.dataById[id]).filter(Boolean);
 
         if (data.length === 0) {
+            if (radarSection) radarSection.classList.add('hidden');
             compareView.innerHTML = `
                 <div style="grid-column: 1 / -1; text-align: center; padding: 40px;">
                     <p>No institutions selected for comparison.</p>
@@ -95,6 +212,8 @@
             if (closeBtn) closeBtn.onclick = () => compareModal.classList.add('hidden');
             return;
         }
+
+        renderRadar(data);
 
         const multi = data.length > 1;
         const datedYears = data.map(d => d.y).filter(Boolean);
@@ -113,12 +232,13 @@
             const h = inst.h || 0;
             const cpp = cpps[i];
             const color = window.getColorForType ? window.getColorForType(inst.t) : '#4363d8';
+            const seriesStroke = SERIES_COLORS[i % SERIES_COLORS.length].stroke;
             const sharedCount = getSharedLineageWithOthers(inst, data);
 
             html += `
-                <div class="compare-col">
+                <div class="compare-col" style="border-top: 3px solid ${seriesStroke}; padding-top: 12px; border-radius: 4px;">
                     <div class="compare-item-header">
-                        <h2 class="inst-name" style="font-size: 1.2rem;"><span class="color-dot" style="background:${color}; vertical-align: middle;"></span>${esc(inst.n)}</h2>
+                        <h2 class="inst-name" style="font-size: 1.15rem;"><span class="color-dot" style="background:${color}; vertical-align: middle;"></span>${esc(inst.n)}</h2>
                         <div class="inst-meta">${esc(inst.t)} • ${esc(inst.c)}</div>
                         <div style="display: flex; justify-content: center; gap: 8px; margin-top: 12px;">
                             <button type="button" class="view-on-map-compare mini-action-btn" data-id="${esc(inst.id)}" style="flex: initial;">🗺️ Map</button>

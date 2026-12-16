@@ -2,6 +2,7 @@
     let network = null;
     let currentNodesDataSet = null;
     let currentSeed = null;
+    let currentNetworkInsts = [];
 
     const container = document.getElementById('network-graph');
     const placeholder = document.querySelector('.network-placeholder');
@@ -11,25 +12,93 @@
     const clearBtn = document.getElementById('clear-network');
     const toolbar = document.getElementById('network-toolbar');
     const summaryText = document.getElementById('network-summary-text');
+    const aggPills = document.getElementById('network-agg-pills');
+    const colorModeSelect = document.getElementById('network-color-mode');
     const mapLineageBtn = document.getElementById('network-map-lineage-btn');
+    const exportPngBtn = document.getElementById('network-export-png-btn');
 
     const VIS_NETWORK_URL = 'https://unpkg.com/vis-network/standalone/umd/vis-network.min.js';
 
-    window.addEventListener('themeChanged', () => {
-        if (!currentNodesDataSet) return;
+    const OWN_COLORS = { 'Public': '#3b82f6', 'Private': '#ef4444', 'Hybrid': '#f59e0b' };
+    const PROF_COLORS = { 'Nonprofit': '#10b981', 'For-Profit': '#f97316' };
+
+    function formatCompact(num) {
+        if (num >= 1e9) return (num / 1e9).toFixed(2) + 'B';
+        if (num >= 1e6) return (num / 1e6).toFixed(2) + 'M';
+        if (num >= 1e4) return (num / 1e3).toFixed(1) + 'K';
+        return num.toLocaleString();
+    }
+
+    function getNodeColor(inst, mode, countryColorMap) {
+        if (mode === 'ownership') {
+            return OWN_COLORS[inst.o] || '#6b7280';
+        }
+        if (mode === 'profit') {
+            return PROF_COLORS[inst.p] || '#6b7280';
+        }
+        if (mode === 'country') {
+            return countryColorMap[inst.c] || '#6b7280';
+        }
+        return window.getColorForType ? window.getColorForType(inst.t) : '#4363d8';
+    }
+
+    function buildCountryColorMap(insts) {
+        const counts = {};
+        insts.forEach(d => {
+            if (d.c) counts[d.c] = (counts[d.c] || 0) + 1;
+        });
+        const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+        const palette = window.appState.colorPalette || ['#4363d8', '#3cb44b', '#f58231', '#e6194b', '#911eb4', '#008080'];
+        const map = {};
+        sorted.forEach(([c], idx) => {
+            map[c] = palette[idx % palette.length];
+        });
+        return map;
+    }
+
+    function recolorNodes() {
+        if (!currentNodesDataSet || currentNetworkInsts.length === 0) return;
+        const mode = colorModeSelect ? colorModeSelect.value : 'type';
+        const countryMap = mode === 'country' ? buildCountryColorMap(currentNetworkInsts) : {};
         const fontColor = document.body.classList.contains('dark-mode') ? '#ffffff' : '#111827';
-        const updates = currentNodesDataSet.getIds().map(id => ({
-            id,
+
+        const updates = currentNetworkInsts.map(inst => ({
+            id: inst.id,
+            color: {
+                background: getNodeColor(inst, mode, countryMap),
+                border: inst.id === (currentSeed && currentSeed.id) ? '#1d4ed8' : '#2B7CE9'
+            },
             font: { color: fontColor }
         }));
         currentNodesDataSet.update(updates);
-    });
+    }
+
+    window.addEventListener('themeChanged', recolorNodes);
+
+    if (colorModeSelect) {
+        colorModeSelect.addEventListener('change', recolorNodes);
+    }
 
     if (mapLineageBtn) {
         mapLineageBtn.onclick = () => {
             if (currentSeed && currentSeed.l && window.setLineageFilter) {
                 window.setLineageFilter(currentSeed.l, currentSeed.n);
             }
+        };
+    }
+
+    if (exportPngBtn) {
+        exportPngBtn.onclick = () => {
+            const visCanvas = container ? container.querySelector('canvas') : null;
+            if (!visCanvas || !currentSeed || !window.exportCanvasWithWatermark) return;
+            const slug = currentSeed.n.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40);
+            const peerCount = Math.max(0, currentNetworkInsts.length - 1);
+            window.exportCanvasWithWatermark(
+                visCanvas,
+                `lineage_network_${slug}.png`,
+                `Organizational Lineage Network: ${currentSeed.n}`,
+                `${peerCount.toLocaleString()} connected institutions • Colored by ${colorModeSelect ? colorModeSelect.options[colorModeSelect.selectedIndex].text : 'Type'}`
+            );
         };
     }
 
@@ -51,27 +120,10 @@
             container.style.display = 'block';
             container.style.height = '100%';
 
-            const nodes = [];
-            const edges = [];
+            const networkInsts = [seed];
             const countriesInGraph = new Set();
             if (seed.c) countriesInGraph.add(seed.c);
 
-            const fontColor = document.body.classList.contains('dark-mode') ? '#ffffff' : '#111827';
-
-            // 1. Add Seed Node
-            const seedColor = window.getColorForType ? window.getColorForType(seed.t) : '#97C2FC';
-            nodes.push({
-                id: seed.id,
-                label: seed.n.length > 30 ? seed.n.substring(0, 27) + '...' : seed.n,
-                title: `${seed.n} (${seed.t} • ${seed.c})`,
-                color: { background: seedColor, border: '#2B7CE9' },
-                font: { color: fontColor },
-                value: Math.sqrt(seed.w || 1) * 2,
-                size: 30,
-                borderWidth: 3
-            });
-
-            // 2. Find Related Institutions (One-pass optimization)
             if (seed.l && Array.isArray(seed.l)) {
                 const seedLineages = new Set(seed.l);
                 const allInsts = window.appState.allData;
@@ -81,36 +133,81 @@
                     if (other.id === seed.id) continue;
 
                     if (other.l && Array.isArray(other.l)) {
-                        let shared = false;
                         for (let j = 0; j < other.l.length; j++) {
                             if (seedLineages.has(other.l[j])) {
-                                shared = true;
+                                networkInsts.push(other);
+                                if (other.c) countriesInGraph.add(other.c);
                                 break;
                             }
-                        }
-
-                        if (shared) {
-                            if (other.c) countriesInGraph.add(other.c);
-                            const otherColor = window.getColorForType ? window.getColorForType(other.t) : '#97C2FC';
-                            nodes.push({
-                                id: other.id,
-                                label: other.n.length > 22 ? other.n.substring(0, 19) + '...' : other.n,
-                                title: `${other.n} (${other.t} • ${other.c})`,
-                                color: { background: otherColor, border: '#2B7CE9' },
-                                font: { color: fontColor },
-                                value: Math.sqrt(other.w || 1)
-                            });
-                            edges.push({ from: seed.id, to: other.id });
                         }
                     }
                 }
             }
 
+            currentNetworkInsts = networkInsts;
+            const mode = colorModeSelect ? colorModeSelect.value : 'type';
+            const countryMap = mode === 'country' ? buildCountryColorMap(networkInsts) : {};
+            const fontColor = document.body.classList.contains('dark-mode') ? '#ffffff' : '#111827';
+
+            let aggWorks = 0;
+            let aggCitations = 0;
+            const typeCounts = {};
+
+            const nodes = [];
+            const edges = [];
+
+            for (let i = 0; i < networkInsts.length; i++) {
+                const inst = networkInsts[i];
+                const isSeed = i === 0;
+                aggWorks += (inst.w || 0);
+                aggCitations += (inst.cb || 0);
+                if (inst.t) typeCounts[inst.t] = (typeCounts[inst.t] || 0) + 1;
+
+                nodes.push({
+                    id: inst.id,
+                    label: isSeed
+                        ? (inst.n.length > 30 ? inst.n.substring(0, 27) + '...' : inst.n)
+                        : (inst.n.length > 22 ? inst.n.substring(0, 19) + '...' : inst.n),
+                    title: `${inst.n}\n${inst.t} • ${inst.o} • ${inst.c}\nWorks: ${(inst.w || 0).toLocaleString()} • h-index: ${inst.h || 0}`,
+                    color: {
+                        background: getNodeColor(inst, mode, countryMap),
+                        border: isSeed ? '#1d4ed8' : '#2B7CE9'
+                    },
+                    font: { color: fontColor },
+                    value: isSeed ? Math.sqrt(inst.w || 1) * 2 : Math.sqrt(inst.w || 1),
+                    size: isSeed ? 30 : undefined,
+                    borderWidth: isSeed ? 3 : 1
+                });
+
+                if (!isSeed) {
+                    edges.push({ from: seed.id, to: inst.id });
+                }
+            }
+
             if (toolbar && summaryText) {
+                const esc = window.escapeHtml || (s => String(s ?? ''));
                 const peerCount = nodes.length - 1;
                 summaryText.textContent = peerCount > 0
                     ? `${peerCount.toLocaleString()} related institution${peerCount === 1 ? '' : 's'} across ${countriesInGraph.size} countr${countriesInGraph.size === 1 ? 'y' : 'ies'}`
                     : 'No shared lineage institutions recorded in OpenAlex for this seed';
+
+                if (aggPills) {
+                    if (peerCount > 0) {
+                        const topTypes = Object.entries(typeCounts)
+                            .sort((a, b) => b[1] - a[1])
+                            .slice(0, 3)
+                            .map(([t, cnt]) => `${cnt} ${t}${cnt > 1 ? 's' : ''}`)
+                            .join(' · ');
+                        aggPills.innerHTML = `
+                            <span class="agg-pill">📚 ${formatCompact(aggWorks)} aggregate works</span>
+                            <span class="agg-pill">❝ ${formatCompact(aggCitations)} citations</span>
+                            <span class="agg-pill">${esc(topTypes)}</span>
+                        `;
+                    } else {
+                        aggPills.innerHTML = '';
+                    }
+                }
+
                 toolbar.classList.remove('hidden');
                 if (mapLineageBtn) {
                     mapLineageBtn.style.display = peerCount > 0 ? 'inline-flex' : 'none';
@@ -161,7 +258,7 @@
         }
     };
 
-    // Integrate with acronym-aware search for seed selection
+    // Acronym-aware search for seed selection
     if (searchInput) {
         searchInput.addEventListener('input', (e) => {
             const query = e.target.value.trim();
@@ -214,7 +311,6 @@
         });
     }
 
-    // Global listener to trigger from detail panel
     window.showNetwork = function(id) {
         if (window.switchToView) {
             window.switchToView('network');
@@ -232,10 +328,12 @@
         }
         currentNodesDataSet = null;
         currentSeed = null;
+        currentNetworkInsts = [];
         container.style.display = 'none';
         if (helpText) helpText.style.display = 'block';
         if (placeholder) placeholder.classList.remove('compact');
         if (toolbar) toolbar.classList.add('hidden');
+        if (aggPills) aggPills.innerHTML = '';
         if (clearBtn) clearBtn.style.display = 'none';
         if (searchInput) searchInput.value = '';
     }

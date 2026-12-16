@@ -27,8 +27,11 @@ let activeFilters = {
     dataMinYear: 712,
     dataMaxYear: 2025,
     lineageIds: null,
-    lineageRootName: ''
+    lineageRootName: '',
+    viewportOnly: false
 };
+
+let lastAttributeFilteredData = [];
 
 let currentSort = {
     column: 'w',
@@ -57,6 +60,7 @@ window.addEventListener('dataLoaded', (e) => {
     setupSlider();
     setupHIndexAndYearFilters();
     setupSummaryAndExportControls();
+    setupViewportFilter();
     setupTableSorting();
     setupLineageControls();
     setupDarkMode();
@@ -584,6 +588,7 @@ function countActiveFilterDimensions() {
     if (activeFilters.minHIndex > 0) count++;
     if (activeFilters.minYear != null || activeFilters.maxYear != null) count++;
     if (activeFilters.lineageIds) count++;
+    if (activeFilters.viewportOnly) count++;
     return count;
 }
 
@@ -593,9 +598,13 @@ function updateSummaryBar(filteredCount, totalCount) {
     const resetAllBtn = document.getElementById('reset-all-filters-btn');
 
     if (countText) {
-        countText.textContent = filteredCount === totalCount
-            ? `${totalCount.toLocaleString()} institutions`
-            : `${filteredCount.toLocaleString()} of ${totalCount.toLocaleString()} institutions`;
+        if (activeFilters.viewportOnly) {
+            countText.textContent = `${filteredCount.toLocaleString()} in map area (of ${totalCount.toLocaleString()})`;
+        } else {
+            countText.textContent = filteredCount === totalCount
+                ? `${totalCount.toLocaleString()} institutions`
+                : `${filteredCount.toLocaleString()} of ${totalCount.toLocaleString()} institutions`;
+        }
     }
 
     const activeDimCount = countActiveFilterDimensions();
@@ -628,6 +637,10 @@ function resetAllFilters() {
     activeFilters.maxYear = null;
     activeFilters.lineageIds = null;
     activeFilters.lineageRootName = '';
+    activeFilters.viewportOnly = false;
+
+    const vpToggle = document.getElementById('viewport-filter-toggle');
+    if (vpToggle) vpToggle.checked = false;
 
     document.querySelectorAll('#type-filters input[type="checkbox"], #ownership-filters input[type="checkbox"], #profit-filters input[type="checkbox"]').forEach(cb => {
         cb.checked = true;
@@ -666,6 +679,134 @@ function resetAllFilters() {
     applyFilters();
 }
 
+function filterToCurrentBounds(records) {
+    const map = window.appState && window.appState.map;
+    if (!map || !activeFilters.viewportOnly) return records;
+    const b = map.getBounds();
+    const south = b.getSouth();
+    const north = b.getNorth();
+    const west = b.getWest();
+    const east = b.getEast();
+    const out = [];
+    for (let i = 0; i < records.length; i++) {
+        const inst = records[i];
+        if (inst.lat == null || inst.lng == null) continue;
+        if (inst.lat >= south && inst.lat <= north && inst.lng >= west && inst.lng <= east) {
+            out.push(inst);
+        }
+    }
+    return out;
+}
+
+function applyViewportSliceOnly() {
+    if (!activeFilters.viewportOnly) return;
+    const total = (window.appState.allData || []).length;
+    if (total === 0) return;
+    const visibleData = filterToCurrentBounds(lastAttributeFilteredData);
+    window.appState.currentFilteredData = visibleData;
+    updateSummaryBar(visibleData.length, total);
+    updateTable(visibleData);
+    window.dispatchEvent(new CustomEvent('filtersApplied', { detail: visibleData }));
+}
+
+function setupViewportFilter() {
+    const vpToggle = document.getElementById('viewport-filter-toggle');
+    if (vpToggle) {
+        vpToggle.addEventListener('change', (e) => {
+            activeFilters.viewportOnly = e.target.checked;
+            const total = (window.appState.allData || []).length;
+            const visibleData = filterToCurrentBounds(lastAttributeFilteredData);
+            window.appState.currentFilteredData = visibleData;
+            updateSummaryBar(visibleData.length, total);
+            updateTable(visibleData);
+            window.dispatchEvent(new CustomEvent('filtersApplied', { detail: visibleData }));
+        });
+    }
+
+    if (window.appState && window.appState.map) {
+        window.appState.map.on('moveend', debounce(applyViewportSliceOnly, 120));
+    }
+}
+
+// Interactive Click-to-Filter helpers for Dashboard charts, Country Snapshot & Detail Panel
+window.toggleSingleTypeFilter = function(type) {
+    if (!type || !activeFilters.allTypes.includes(type)) return;
+    const isIsolated = activeFilters.types.size === 1 && activeFilters.types.has(type);
+    activeFilters.types = isIsolated ? new Set(activeFilters.allTypes) : new Set([type]);
+    document.querySelectorAll('#type-filters input[type="checkbox"]').forEach(cb => {
+        cb.checked = activeFilters.types.has(cb.value);
+    });
+    applyFilters();
+};
+
+window.toggleSingleOwnershipFilter = function(own) {
+    if (!own || !activeFilters.allOwnerships.includes(own)) return;
+    const isIsolated = activeFilters.ownerships.size === 1 && activeFilters.ownerships.has(own);
+    activeFilters.ownerships = isIsolated ? new Set(activeFilters.allOwnerships) : new Set([own]);
+    document.querySelectorAll('#ownership-filters input[type="checkbox"]').forEach(cb => {
+        cb.checked = activeFilters.ownerships.has(cb.value);
+    });
+    applyFilters();
+};
+
+window.toggleSingleProfitFilter = function(prof) {
+    if (!prof || !activeFilters.allProfits.includes(prof)) return;
+    const isIsolated = activeFilters.profits.size === 1 && activeFilters.profits.has(prof);
+    activeFilters.profits = isIsolated ? new Set(activeFilters.allProfits) : new Set([prof]);
+    document.querySelectorAll('#profit-filters input[type="checkbox"]').forEach(cb => {
+        cb.checked = activeFilters.profits.has(cb.value);
+    });
+    applyFilters();
+};
+
+window.toggleDisciplineFilter = function(field) {
+    const select = document.getElementById('discipline-filter');
+    const clearBtn = document.getElementById('clear-discipline-filter');
+    if (!select) return;
+    if (activeFilters.discipline === field) {
+        activeFilters.discipline = '';
+        select.value = '';
+        if (clearBtn) clearBtn.style.display = 'none';
+    } else {
+        select.value = field;
+        if (select.value !== field) return;
+        activeFilters.discipline = field;
+        if (clearBtn) clearBtn.style.display = 'inline-block';
+    }
+    applyFilters();
+};
+
+window.setSingleCountryFilter = function(country, switchToMapAndZoom) {
+    if (!country) return;
+    const isAlreadyIsolated = !switchToMapAndZoom && activeFilters.countries.size === 1 && activeFilters.countries.has(country);
+    activeFilters.countries.clear();
+    if (!isAlreadyIsolated) {
+        activeFilters.countries.add(country);
+    }
+    const container = document.getElementById('country-filters');
+    if (container) {
+        container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+            cb.checked = activeFilters.countries.has(cb.value);
+        });
+    }
+
+    if (switchToMapAndZoom) {
+        if (window.switchToView) window.switchToView('map');
+        const pts = [];
+        const all = window.appState.allData || [];
+        for (let i = 0; i < all.length; i++) {
+            const inst = all[i];
+            if (inst.c === country && inst.lat != null && inst.lng != null) {
+                pts.push([inst.lat, inst.lng]);
+            }
+        }
+        if (pts.length > 0 && window.appState.map) {
+            window.appState.map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 7 });
+        }
+    }
+    applyFilters();
+};
+
 function setupSummaryAndExportControls() {
     const resetAllBtn = document.getElementById('reset-all-filters-btn');
 
@@ -686,7 +827,7 @@ function applyFilters() {
             return;
         }
 
-        const filteredData = [];
+        const attributeFiltered = [];
 
         const activeTypes = activeFilters.types;
         const activeOwnerships = activeFilters.ownerships;
@@ -723,15 +864,18 @@ function applyFilters() {
             }
             if (lineageSet && (!inst.l || !inst.l.some(id => lineageSet.has(id)))) continue;
 
-            filteredData.push(inst);
+            attributeFiltered.push(inst);
         }
 
-        if (window.setMapInstitutions) window.setMapInstitutions(filteredData);
+        lastAttributeFilteredData = attributeFiltered;
+        if (window.setMapInstitutions) window.setMapInstitutions(attributeFiltered);
 
-        window.appState.currentFilteredData = filteredData;
-        updateSummaryBar(filteredData.length, total);
-        updateTable(filteredData);
-        window.dispatchEvent(new CustomEvent('filtersApplied', { detail: filteredData }));
+        const finalFilteredData = filterToCurrentBounds(attributeFiltered);
+
+        window.appState.currentFilteredData = finalFilteredData;
+        updateSummaryBar(finalFilteredData.length, total);
+        updateTable(finalFilteredData);
+        window.dispatchEvent(new CustomEvent('filtersApplied', { detail: finalFilteredData }));
 
         if (sidebar) sidebar.style.opacity = '1';
     }, 50);

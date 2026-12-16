@@ -35,6 +35,7 @@
     const maxYearLabel = document.getElementById('temporal-max-year-label');
     const sparklineCanvas = document.getElementById('temporal-sparkline');
     const tooltipEl = document.getElementById('temporal-hover-tooltip');
+    const exportTemporalPngBtn = document.getElementById('temporal-export-png-btn');
 
     function resolveType(rawT) {
         if (typeof rawT === 'number') {
@@ -581,6 +582,91 @@
     if (includeUnknownCb) {
         includeUnknownCb.addEventListener('change', () => {
             drawFrame();
+        });
+    }
+
+    if (exportTemporalPngBtn) {
+        exportTemporalPngBtn.addEventListener('click', () => {
+            if (!window.exportCanvasWithWatermark || datedPoints.length === 0) return;
+            const isDark = document.body.classList.contains('dark-mode');
+            const out = document.createElement('canvas');
+            out.width = 1100;
+            out.height = 560;
+            const oCtx = out.getContext('2d');
+
+            oCtx.fillStyle = isDark ? '#0f172a' : '#f1f5f9';
+            oCtx.fillRect(0, 0, out.width, out.height);
+
+            // Subtle graticule lines
+            oCtx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+            oCtx.lineWidth = 1;
+            for (let g = 1; g < 6; g++) {
+                const gx = (out.width / 6) * g;
+                const gy = (470 / 4) * (g % 4);
+                oCtx.beginPath(); oCtx.moveTo(gx, 0); oCtx.lineTo(gx, 470); oCtx.stroke();
+                if (g < 4) { oCtx.beginPath(); oCtx.moveTo(0, gy); oCtx.lineTo(out.width, gy); oCtx.stroke(); }
+            }
+
+            const mapW = out.width;
+            const mapH = 470;
+            const cutoff = upperBoundYear(currentYear);
+
+            // Plot all visible dated points up to currentYear using Mercator normalized coordinates
+            const byType = {};
+            for (let i = 0; i < cutoff; i++) {
+                const p = datedPoints[i];
+                if (!byType[p.t]) byType[p.t] = [];
+                byType[p.t].push(p);
+            }
+
+            oCtx.globalAlpha = 0.82;
+            Object.keys(byType).forEach(tName => {
+                const pts = byType[tName];
+                oCtx.fillStyle = window.getColorForType ? window.getColorForType(tName) : '#4363d8';
+                oCtx.beginPath();
+                for (let i = 0; i < pts.length; i++) {
+                    const px = pts[i].mx * mapW;
+                    const py = Math.min(mapH - 4, Math.max(4, pts[i].my * mapW * 0.62 - 55));
+                    oCtx.moveTo(px + 2.2, py);
+                    oCtx.arc(px, py, 2.2, 0, Math.PI * 2);
+                }
+                oCtx.fill();
+            });
+            oCtx.globalAlpha = 1.0;
+
+            // Bottom sparkline & legend strip
+            oCtx.fillStyle = isDark ? '#1e293b' : '#ffffff';
+            oCtx.fillRect(0, 470, out.width, 90);
+
+            if (sparklineCanvas) {
+                oCtx.drawImage(sparklineCanvas, 24, 488, 420, 44);
+            }
+            oCtx.fillStyle = isDark ? '#9ca3af' : '#6b7280';
+            oCtx.font = '600 11px Inter, sans-serif';
+            oCtx.fillText(`Founding Density (${minYear}–${currentYear})`, 24, 548);
+
+            const sortedTypes = Object.entries(byType).sort((a, b) => b[1].length - a[1].length);
+            let lx = 480;
+            let ly = 504;
+            sortedTypes.forEach(([tName, arr], idx) => {
+                if (idx === 4) { lx = 480; ly = 534; }
+                oCtx.fillStyle = window.getColorForType ? window.getColorForType(tName) : '#4363d8';
+                oCtx.beginPath();
+                oCtx.arc(lx, ly - 4, 5, 0, Math.PI * 2);
+                oCtx.fill();
+                oCtx.fillStyle = isDark ? '#f3f4f6' : '#111827';
+                oCtx.font = '500 12px Inter, sans-serif';
+                const txt = `${tName}: ${arr.length.toLocaleString()}`;
+                oCtx.fillText(txt, lx + 10, ly);
+                lx += Math.max(145, oCtx.measureText(txt).width + 28);
+            });
+
+            window.exportCanvasWithWatermark(
+                out,
+                `temporal_diffusion_${currentYear}.png`,
+                `Global Diffusion of Research Organizations up to ${currentYear}`,
+                `${cutoff.toLocaleString()} of ${datedPoints.length.toLocaleString()} dated institutions founded between ${minYear} and ${currentYear}`
+            );
         });
     }
 

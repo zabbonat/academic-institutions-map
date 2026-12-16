@@ -178,6 +178,11 @@ window.loadScriptOnce = function(url) {
             closeCiteModal();
             return;
         }
+        const countryModal = document.getElementById('country-modal');
+        if (countryModal && !countryModal.classList.contains('hidden')) {
+            countryModal.classList.add('hidden');
+            return;
+        }
         const compareModal = document.getElementById('compare-modal');
         if (compareModal && !compareModal.classList.contains('hidden')) {
             compareModal.classList.add('hidden');
@@ -188,6 +193,96 @@ window.loadScriptOnce = function(url) {
             const closeDetailBtn = document.getElementById('close-detail');
             if (closeDetailBtn) closeDetailBtn.click();
         }
+    });
+
+    // High-resolution PNG exporter with academic attribution footer (no raw data export)
+    window.exportCanvasWithWatermark = function(sourceCanvas, filename, titleText, subtitleText) {
+        if (!sourceCanvas) return;
+        const isDark = document.body.classList.contains('dark-mode');
+        const bgColor = isDark ? '#111827' : '#ffffff';
+        const textColor = isDark ? '#f3f4f6' : '#111827';
+        const mutedColor = isDark ? '#9ca3af' : '#6b7280';
+        const borderColor = isDark ? '#374151' : '#e5e7eb';
+
+        const pad = 28;
+        const headerH = titleText ? (subtitleText ? 58 : 40) : 0;
+        const footerH = 44;
+
+        const srcW = sourceCanvas.width || 800;
+        const srcH = sourceCanvas.height || 450;
+        const outW = Math.max(680, srcW + pad * 2);
+        const drawW = outW - pad * 2;
+        const scale = drawW / srcW;
+        const drawH = Math.round(srcH * scale);
+        const outH = pad + headerH + drawH + footerH + 14;
+
+        const out = document.createElement('canvas');
+        out.width = outW;
+        out.height = outH;
+        const ctx = out.getContext('2d');
+
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, outW, outH);
+
+        let yCursor = pad;
+        if (titleText) {
+            ctx.fillStyle = textColor;
+            ctx.font = '700 20px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+            ctx.fillText(titleText, pad, yCursor + 18);
+            if (subtitleText) {
+                ctx.fillStyle = mutedColor;
+                ctx.font = '400 13px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+                ctx.fillText(subtitleText, pad, yCursor + 40);
+            }
+            yCursor += headerH;
+        }
+
+        ctx.drawImage(sourceCanvas, pad, yCursor, drawW, drawH);
+        yCursor += drawH + 16;
+
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad, yCursor);
+        ctx.lineTo(outW - pad, yCursor);
+        ctx.stroke();
+
+        ctx.fillStyle = mutedColor;
+        ctx.font = '600 12px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText('Source: Academic Institutions Map — D. Abbonato & E. Diodati (2026)', pad, yCursor + 20);
+        ctx.font = 'italic 11px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText('Identifying research institutes in bibliometric data · zabbonat.github.io/academic-institutions-map', pad, yCursor + 36);
+
+        out.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename || 'academic_institutions_chart.png';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }, 'image/png');
+    };
+
+    // Delegated listener for any .png-export-btn[data-canvas]
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.png-export-btn[data-canvas]');
+        if (!btn) return;
+        const canvasId = btn.dataset.canvas;
+        const canvasEl = document.getElementById(canvasId);
+        if (!canvasEl) return;
+        const title = btn.dataset.title || 'Academic Institutions Map';
+        const filtered = window.appState.currentFilteredData || window.appState.allData || [];
+        const total = (window.appState.allData || []).length;
+        const subtitle = canvasId === 'compare-radar-chart'
+            ? `Comparing ${window.appState.compareList.length} selected institutions`
+            : (filtered.length === total
+                ? `Global dataset: ${total.toLocaleString()} institutions`
+                : `Filtered subset: ${filtered.length.toLocaleString()} of ${total.toLocaleString()} institutions`);
+        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+        window.exportCanvasWithWatermark(canvasEl, `${slug}.png`, title, subtitle);
     });
 
     function copyTextWithFallback(text) {
