@@ -26,7 +26,8 @@ window.appState = {
     compareList: [] // Stores IDs of institutions to compare
 };
 
-const DATA_VERSION = '4.0';
+const CORE_DATA_VERSION = '4.1';
+const EXTRA_DATA_VERSION = '4.0';
 
 // Clustering: same radius as before, single markers from zoom 14
 const CLUSTER_OPTIONS = { radius: 50, extent: 256, maxZoom: 13, minPoints: 2 };
@@ -279,7 +280,7 @@ function buildInstitutions(core) {
 async function loadData() {
     try {
         setLoading('Loading map data…');
-        const core = await fetchJson(`data/core.json?v=${DATA_VERSION}`, (bytes) => {
+        const core = await fetchJson(`data/core.json?v=${CORE_DATA_VERSION}`, (bytes) => {
             setLoading(`Loading map data… ${(bytes / 1e6).toFixed(1)} MB`);
         });
 
@@ -319,7 +320,7 @@ async function loadData() {
 async function loadExtras() {
     const state = window.appState;
     try {
-        const extra = await fetchJson(`data/extra.json?v=${DATA_VERSION}`);
+        const extra = await fetchJson(`data/extra.json?v=${EXTRA_DATA_VERSION}`);
         if (extra.count !== state.allData.length) throw new Error('extra.json does not match core.json');
         const E = extra.cols;
         for (let i = 0; i < state.allData.length; i++) {

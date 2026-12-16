@@ -5,10 +5,61 @@ import os
 import re
 import argparse
 import math
+from collections import Counter
 from tqdm import tqdm
 from split_web_data import write_web_data
 
 EST_RE = re.compile(r"'established':\s*(\d+)")
+ROR_COUNTRY_RE = re.compile(r"'country_name':\s*'([^']+)'")
+
+# Fallback ISO-3166-1 alpha-2 country names when geo.country is missing
+ISO_COUNTRY_FALLBACK = {
+    'AD': 'Andorra', 'AE': 'United Arab Emirates', 'AF': 'Afghanistan', 'AG': 'Antigua and Barbuda',
+    'AL': 'Albania', 'AM': 'Armenia', 'AO': 'Angola', 'AR': 'Argentina', 'AT': 'Austria',
+    'AU': 'Australia', 'AW': 'Aruba', 'AZ': 'Azerbaijan', 'BA': 'Bosnia and Herzegovina',
+    'BB': 'Barbados', 'BD': 'Bangladesh', 'BE': 'Belgium', 'BF': 'Burkina Faso', 'BG': 'Bulgaria',
+    'BH': 'Bahrain', 'BI': 'Burundi', 'BJ': 'Benin', 'BM': 'Bermuda', 'BN': 'Brunei',
+    'BO': 'Bolivia', 'BR': 'Brazil', 'BS': 'The Bahamas', 'BT': 'Bhutan', 'BW': 'Botswana',
+    'BY': 'Belarus', 'BZ': 'Belize', 'CA': 'Canada', 'CD': 'Democratic Republic of the Congo',
+    'CF': 'Central African Republic', 'CG': 'Republic of the Congo', 'CH': 'Switzerland',
+    'CI': 'Ivory Coast', 'CL': 'Chile', 'CM': 'Cameroon', 'CN': 'China', 'CO': 'Colombia',
+    'CR': 'Costa Rica', 'CU': 'Cuba', 'CV': 'Cape Verde', 'CW': 'Curaçao', 'CY': 'Cyprus',
+    'CZ': 'Czechia', 'DE': 'Germany', 'DJ': 'Djibouti', 'DK': 'Denmark', 'DM': 'Dominica',
+    'DO': 'Dominican Republic', 'DZ': 'Algeria', 'EC': 'Ecuador', 'EE': 'Estonia', 'EG': 'Egypt',
+    'ER': 'Eritrea', 'ES': 'Spain', 'ET': 'Ethiopia', 'FI': 'Finland', 'FJ': 'Fiji',
+    'FM': 'Federated States of Micronesia', 'FO': 'Faroe Islands', 'FR': 'France', 'GA': 'Gabon',
+    'GB': 'United Kingdom', 'GD': 'Grenada', 'GE': 'Georgia', 'GF': 'French Guiana', 'GH': 'Ghana',
+    'GI': 'Gibraltar', 'GL': 'Greenland', 'GM': 'The Gambia', 'GN': 'Guinea', 'GP': 'Guadeloupe',
+    'GQ': 'Equatorial Guinea', 'GR': 'Greece', 'GT': 'Guatemala', 'GU': 'Guam', 'GW': 'Guinea-Bissau',
+    'GY': 'Guyana', 'HK': 'Hong Kong', 'HN': 'Honduras', 'HR': 'Croatia', 'HT': 'Haiti',
+    'HU': 'Hungary', 'ID': 'Indonesia', 'IE': 'Ireland', 'IL': 'Israel', 'IN': 'India',
+    'IQ': 'Iraq', 'IR': 'Iran', 'IS': 'Iceland', 'IT': 'Italy', 'JM': 'Jamaica', 'JO': 'Jordan',
+    'JP': 'Japan', 'KE': 'Kenya', 'KG': 'Kyrgyzstan', 'KH': 'Cambodia', 'KN': 'Saint Kitts and Nevis',
+    'KP': 'North Korea', 'KR': 'South Korea', 'KW': 'Kuwait', 'KY': 'Cayman Islands',
+    'KZ': 'Kazakhstan', 'LA': 'Laos', 'LB': 'Lebanon', 'LC': 'Saint Lucia', 'LI': 'Liechtenstein',
+    'LK': 'Sri Lanka', 'LR': 'Liberia', 'LS': 'Lesotho', 'LT': 'Lithuania', 'LU': 'Luxembourg',
+    'LV': 'Latvia', 'LY': 'Libya', 'MA': 'Morocco', 'MC': 'Monaco', 'MD': 'Moldova',
+    'ME': 'Montenegro', 'MG': 'Madagascar', 'MK': 'North Macedonia', 'ML': 'Mali', 'MM': 'Myanmar',
+    'MN': 'Mongolia', 'MO': 'Macao', 'MQ': 'Martinique', 'MR': 'Mauritania', 'MT': 'Malta',
+    'MU': 'Mauritius', 'MV': 'Maldives', 'MW': 'Malawi', 'MX': 'Mexico', 'MY': 'Malaysia',
+    'MZ': 'Mozambique', 'NA': 'Namibia', 'NC': 'New Caledonia', 'NE': 'Niger', 'NG': 'Nigeria',
+    'NI': 'Nicaragua', 'NL': 'Netherlands', 'NO': 'Norway', 'NP': 'Nepal', 'NU': 'Niue',
+    'NZ': 'New Zealand', 'OM': 'Oman', 'PA': 'Panama', 'PE': 'Peru', 'PF': 'French Polynesia',
+    'PG': 'Papua New Guinea', 'PH': 'Philippines', 'PK': 'Pakistan', 'PL': 'Poland',
+    'PR': 'Puerto Rico', 'PS': 'Palestine', 'PT': 'Portugal', 'PW': 'Palau', 'PY': 'Paraguay',
+    'QA': 'Qatar', 'RE': 'Réunion', 'RO': 'Romania', 'RS': 'Serbia', 'RU': 'Russia',
+    'RW': 'Rwanda', 'SA': 'Saudi Arabia', 'SB': 'Solomon Islands', 'SC': 'Seychelles',
+    'SD': 'Sudan', 'SE': 'Sweden', 'SG': 'Singapore', 'SI': 'Slovenia', 'SK': 'Slovakia',
+    'SL': 'Sierra Leone', 'SM': 'San Marino', 'SN': 'Senegal', 'SO': 'Somalia', 'SR': 'Suriname',
+    'SS': 'South Sudan', 'SV': 'El Salvador', 'SY': 'Syria', 'SZ': 'Eswatini', 'TD': 'Chad',
+    'TG': 'Togo', 'TH': 'Thailand', 'TJ': 'Tajikistan', 'TL': 'Timor-Leste', 'TM': 'Turkmenistan',
+    'TN': 'Tunisia', 'TO': 'Tonga', 'TR': 'Turkey', 'TT': 'Trinidad and Tobago', 'TW': 'Taiwan',
+    'TZ': 'Tanzania', 'UA': 'Ukraine', 'UG': 'Uganda', 'US': 'United States', 'UY': 'Uruguay',
+    'UZ': 'Uzbekistan', 'VA': 'Vatican City', 'VC': 'Saint Vincent and the Grenadines',
+    'VE': 'Venezuela', 'VG': 'British Virgin Islands', 'VI': 'United States Virgin Islands',
+    'VN': 'Vietnam', 'VU': 'Vanuatu', 'WS': 'Samoa', 'XK': 'Kosovo', 'YE': 'Yemen',
+    'ZA': 'South Africa', 'ZM': 'Zambia', 'ZW': 'Zimbabwe'
+}
 NEEDED_COLS = {
     'ror_lat', 'ror_lng', 'institution_type_llm', 'ownership_llm', 'profit_status_llm',
     'ror_id', 'id', 'summary_stats', 'geo', 'country_code', 'topics',
@@ -125,6 +176,53 @@ def process_data(input_file, catalog_file='institution_classified_LAST.csv'):
             mapping[val] = len(mapping)
         return mapping[val]
 
+    # Build canonical country_code -> full country name lookup from dataset + ISO fallback
+    code_votes = {}
+    if 'geo' in df.columns:
+        raw_codes = df['country_code'] if 'country_code' in df.columns else [None] * len(df)
+        for g_raw, c_raw in zip(df['geo'], raw_codes):
+            g_obj = safe_eval(g_raw)
+            if isinstance(g_obj, dict):
+                c_full = g_obj.get('country')
+                c_code = c_raw if (c_raw is not None and not pd.isna(c_raw)) else g_obj.get('country_code')
+                if c_full and c_code:
+                    code_key = str(c_code).strip().upper()
+                    full_str = str(c_full).strip()
+                    if len(code_key) == 2 and len(full_str) > 2 and full_str.lower() != 'nan':
+                        code_votes.setdefault(code_key, Counter())[full_str] += 1
+
+    code_to_country = dict(ISO_COUNTRY_FALLBACK)
+    for code_key, counter in code_votes.items():
+        code_to_country[code_key] = counter.most_common(1)[0][0]
+
+    def resolve_country_name(geo_dict, row_obj):
+        candidate = geo_dict.get('country') if isinstance(geo_dict, dict) else None
+        if candidate is not None and not pd.isna(candidate):
+            cand_str = str(candidate).strip()
+            if cand_str and cand_str.lower() != 'nan':
+                if len(cand_str) == 2 and cand_str.upper() in code_to_country:
+                    return code_to_country[cand_str.upper()]
+                return cand_str
+
+        raw_cc = row_obj.get('country_code')
+        if (raw_cc is None or pd.isna(raw_cc)) and isinstance(geo_dict, dict):
+            raw_cc = geo_dict.get('country_code')
+        if raw_cc is not None and not pd.isna(raw_cc):
+            cc_str = str(raw_cc).strip().upper()
+            if cc_str and cc_str != 'NAN':
+                if cc_str in code_to_country:
+                    return code_to_country[cc_str]
+                if len(cc_str) > 2:
+                    return str(raw_cc).strip()
+
+        ror_raw = row_obj.get('ror_info')
+        if isinstance(ror_raw, str) and "'country_name':" in ror_raw:
+            m_c = ROR_COUNTRY_RE.search(ror_raw)
+            if m_c and m_c.group(1).strip():
+                return m_c.group(1).strip()
+
+        return 'Unknown'
+
     print("Processing records into optimized format...")
     for _, row in tqdm(df.iterrows(), total=len(df)):
         inst_type_llm = str(row.get('institution_type_llm', '')).strip().lower()
@@ -153,7 +251,7 @@ def process_data(input_file, catalog_file='institution_classified_LAST.csv'):
         if geo is None:
             geo = {}
 
-        country_name = geo.get('country') or row.get('country_code') or 'Unknown'
+        country_name = resolve_country_name(geo, row)
 
         # Extract unique field names from topics
         topics = safe_eval(row.get('topics'))

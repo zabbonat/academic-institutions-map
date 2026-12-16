@@ -2,7 +2,7 @@
 
 **Live Web Application:** [https://zabbonat.github.io/academic-institutions-map/](https://zabbonat.github.io/academic-institutions-map/)
 
-An interactive, zero-backend scientometric platform for exploring **117,852 academic and research organizations** across **231 countries and territories**, enriched with [OpenAlex](https://openalex.org/) bibliometric indicators, [ROR](https://ror.org/) identifiers, and a three-dimensional organizational classification (*Abbonato & Diodati, 2026*).
+An interactive, zero-backend scientometric platform for exploring **117,852 academic and research organizations** across **230 countries and territories**, enriched with [OpenAlex](https://openalex.org/) bibliometric indicators, [ROR](https://ror.org/) identifiers, and a three-dimensional organizational classification (*Abbonato & Diodati, 2026*).
 
 ---
 
