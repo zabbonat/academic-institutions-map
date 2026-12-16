@@ -15,7 +15,7 @@
 
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=4.2">
+    <link rel="stylesheet" href="css/style.css?v=4.3">
 </head>
 <body>
 
@@ -59,7 +59,10 @@
                     </div>
                     <div class="filter-summary-actions">
                         <button type="button" id="reset-all-filters-btn" class="mini-action-btn hidden" title="Reset all active filters">↺ Reset All</button>
-                        <button type="button" id="export-csv-btn" class="mini-action-btn primary-outline" title="Download currently filtered institutions as CSV">⬇ Export CSV</button>
+                        <span id="export-csv-btn" class="mini-action-btn disabled-in-progress" aria-disabled="true" title="Dataset download is currently in progress">
+                            <span>⬇ Download Data</span>
+                            <span class="in-progress-tag">In progress</span>
+                        </span>
                     </div>
                 </div>
 
@@ -408,7 +411,10 @@
                     </div>
                     <div class="compare-header-actions">
                         <button type="button" id="share-compare-btn" class="mini-action-btn" title="Copy shareable comparison link">🔗 Share</button>
-                        <button type="button" id="export-compare-csv-btn" class="mini-action-btn primary-outline" title="Download comparison as CSV">⬇ CSV</button>
+                        <span id="export-compare-csv-btn" class="mini-action-btn disabled-in-progress" aria-disabled="true" title="Dataset download is currently in progress">
+                            <span>⬇ Data</span>
+                            <span class="in-progress-tag">In progress</span>
+                        </span>
                         <button type="button" id="clear-compare-btn" class="mini-action-btn danger-outline" title="Clear all compared institutions">Clear All</button>
                         <button id="close-compare" aria-label="Close comparison" style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--text-muted); padding: 0 4px;">×</button>
                     </div>
@@ -467,10 +473,10 @@
     <!-- Chart.js and vis-network are loaded when the Dashboard and Network views open -->
 
     <!-- Custom Scripts -->
-    <script src="js/filters.js?v=4.1"></script>
+    <script src="js/filters.js?v=4.3"></script>
     <script src="js/detail.js?v=4.2"></script>
     <script src="js/search.js?v=4.1"></script>
-    <script src="js/compare.js?v=4.1"></script>
+    <script src="js/compare.js?v=4.3"></script>
     <script src="js/ui.js?v=4.1"></script>
     <script src="js/dashboard.js?v=4.1"></script>
     <script src="js/network.js?v=4.1"></script>

@@ -26,10 +26,10 @@ Each institution is classified along three complementary dimensions:
 - **🕸️ Lineage Network Graph**: Interactive `vis-network` graph exploring parent/child and shared-lineage relationships (e.g., *CNRS*, *CNR*, *Max Planck Society*, *Helmholtz*), with acronym-aware seed search and one-click **Map This Lineage** projection onto the world map.
 - **⏳ Temporal Overview (712–2025)**: Hardware-accelerated HTML5 Canvas timeline animating the historical diffusion of **102,642 dated institutions**, complete with an interactive founding-density sparkline, adaptive century-to-year playback stepping, live type breakdown, and notable newly founded institutions.
 
-### Researcher Tools, Filtering & Data Export
+### Researcher Tools & Filtering
 - **Multi-Dimensional Filtering**: Filter simultaneously by *Institution Type* (with quick *All / None* toggles), *Ownership*, *Profit Status*, *Research Discipline* (26 OpenAlex fields, also clickable directly from institution profiles), *Country*, *Works Count* (logarithmic dual-range slider), *Minimum h-index*, *Founded Year* range, and *Organizational Lineage*.
-- **UTF-8 CSV Export**: Download the active filtered subset (or a multi-institution comparison) directly as an Excel-ready `.csv` containing ROR ID, name, taxonomy labels, country, founding year, works, citations, citations per work, h-index, disciplines, and URLs.
-- **Multi-Institution Comparison (up to 4)**: Compare up to 4 institutions side-by-side with automatic highlighting of leading bibliometric indicators, shared-lineage detection, CSV export, and shareable links.
+- **Multi-Institution Comparison (up to 4)**: Compare up to 4 institutions side-by-side with automatic highlighting of leading bibliometric indicators, shared-lineage detection, and shareable links.
+- **Dataset Download (*In progress*)**: Public dataset export is currently disabled (*In progress*) while the working paper is finalized.
 - **Shareable Deep-Links**: Direct URL parameters for opening specific institutions (`?inst=02feahw73`), multi-institution comparisons (`?compare=02feahw73,042nb2s44`), or analytical views (`?view=dashboard`, `?view=network&inst=02feahw73`, `?view=temporal`).
 - **Full-Text & Acronym Search**: Background Web Worker powered by **FlexSearch** on desktop (indexing canonical names, acronyms, and international variants) with a memory-efficient ranked name/acronym scanner on mobile devices.
 - **Responsive Mobile UI & Dark Mode**: Slide-over filter drawer, bottom-sheet institution profiles, touch-friendly controls, and persistent dark mode across maps, charts, and network graphs.

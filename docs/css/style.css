@@ -541,6 +541,33 @@ body.dark-mode .theme-icon-dark { display: inline; }
     border-color: #ef4444;
 }
 
+.mini-action-btn.disabled-in-progress,
+.mini-action-btn.disabled-in-progress:hover {
+    background: var(--bg-main);
+    border-style: dashed;
+    border-color: var(--border-color);
+    color: var(--text-muted);
+    cursor: not-allowed;
+    gap: 6px;
+    user-select: none;
+}
+
+.in-progress-tag {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.16);
+    color: #d97706;
+}
+
+body.dark-mode .in-progress-tag {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+}
+
 .section-header-row {
     display: flex;
     justify-content: space-between;

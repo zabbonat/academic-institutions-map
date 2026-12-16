@@ -591,7 +591,6 @@ function updateSummaryBar(filteredCount, totalCount) {
     const countText = document.getElementById('filtered-count-text');
     const badge = document.getElementById('active-filters-badge');
     const resetAllBtn = document.getElementById('reset-all-filters-btn');
-    const exportBtn = document.getElementById('export-csv-btn');
 
     if (countText) {
         countText.textContent = filteredCount === totalCount
@@ -615,10 +614,6 @@ function updateSummaryBar(filteredCount, totalCount) {
         } else {
             resetAllBtn.classList.add('hidden');
         }
-    }
-
-    if (exportBtn) {
-        exportBtn.disabled = filteredCount === 0;
     }
 }
 
@@ -671,80 +666,11 @@ function resetAllFilters() {
     applyFilters();
 }
 
-function escapeCsvCell(val) {
-    if (val == null) return '';
-    const s = String(val);
-    if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
-        return '"' + s.replace(/"/g, '""') + '"';
-    }
-    return s;
-}
-
-function exportFilteredCsv() {
-    const data = window.appState.currentFilteredData || window.appState.allData || [];
-    if (data.length === 0) return;
-
-    const headers = [
-        'ror_id',
-        'name',
-        'type',
-        'ownership',
-        'profit_status',
-        'country',
-        'founded_year',
-        'works_count',
-        'citations_count',
-        'citations_per_work',
-        'h_index',
-        'disciplines',
-        'homepage_url',
-        'ror_url'
-    ];
-
-    const lines = [headers.join(',')];
-    for (let i = 0; i < data.length; i++) {
-        const d = data[i];
-        const w = d.w || 0;
-        const cb = d.cb || 0;
-        const cpp = w > 0 ? (cb / w).toFixed(2) : '0.00';
-        lines.push([
-            escapeCsvCell(d.id),
-            escapeCsvCell(d.n),
-            escapeCsvCell(d.t),
-            escapeCsvCell(d.o),
-            escapeCsvCell(d.p && d.p !== 'Unknown' ? d.p : ''),
-            escapeCsvCell(d.c && d.c !== 'Unknown' ? d.c : ''),
-            escapeCsvCell(d.y || ''),
-            w,
-            cb,
-            cpp,
-            d.h || 0,
-            escapeCsvCell(d.f ? d.f.join('; ') : ''),
-            escapeCsvCell(d.u || ''),
-            escapeCsvCell(`https://ror.org/${d.id}`)
-        ].join(','));
-    }
-
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `academic_institutions_${data.length}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-}
-
 function setupSummaryAndExportControls() {
     const resetAllBtn = document.getElementById('reset-all-filters-btn');
-    const exportBtn = document.getElementById('export-csv-btn');
 
     if (resetAllBtn) {
         resetAllBtn.addEventListener('click', resetAllFilters);
-    }
-    if (exportBtn) {
-        exportBtn.addEventListener('click', exportFilteredCsv);
     }
 }
 

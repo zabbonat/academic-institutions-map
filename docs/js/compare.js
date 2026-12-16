@@ -5,7 +5,6 @@
     const closeCompare = document.getElementById('close-compare');
     const compareView = document.getElementById('compare-content-view');
     const shareCompareBtn = document.getElementById('share-compare-btn');
-    const exportCompareBtn = document.getElementById('export-compare-csv-btn');
     const clearCompareBtn = document.getElementById('clear-compare-btn');
 
     window.addEventListener('compareListUpdated', updateUI);
@@ -44,55 +43,6 @@
                     shareCompareBtn.textContent = orig;
                 }, 1600);
             });
-        };
-    }
-
-    if (exportCompareBtn) {
-        exportCompareBtn.onclick = () => {
-            const ids = window.appState.compareList;
-            const data = ids.map(id => window.appState.dataById[id]).filter(Boolean);
-            if (data.length === 0) return;
-
-            const escCsv = (val) => {
-                if (val == null) return '';
-                const s = String(val);
-                return (s.includes('"') || s.includes(',') || s.includes('\n'))
-                    ? '"' + s.replace(/"/g, '""') + '"'
-                    : s;
-            };
-
-            const headers = ['ror_id', 'name', 'type', 'ownership', 'profit_status', 'country', 'founded_year', 'works_count', 'citations_count', 'citations_per_work', 'h_index', 'disciplines', 'ror_url'];
-            const rows = [headers.join(',')];
-            data.forEach(d => {
-                const w = d.w || 0;
-                const cb = d.cb || 0;
-                const cpp = w > 0 ? (cb / w).toFixed(2) : '0.00';
-                rows.push([
-                    escCsv(d.id),
-                    escCsv(d.n),
-                    escCsv(d.t),
-                    escCsv(d.o),
-                    escCsv(d.p && d.p !== 'Unknown' ? d.p : ''),
-                    escCsv(d.c),
-                    escCsv(d.y || ''),
-                    w,
-                    cb,
-                    cpp,
-                    d.h || 0,
-                    escCsv(d.f ? d.f.join('; ') : ''),
-                    escCsv(`https://ror.org/${d.id}`)
-                ].join(','));
-            });
-
-            const blob = new Blob(['\uFEFF' + rows.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `institution_comparison_${data.length}.csv`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
         };
     }
 
