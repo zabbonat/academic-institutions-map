@@ -2046,7 +2046,7 @@ body.dark-mode #map-loading {
     }
 }
 
-/* Sidebar Credit Footer & Citation Modal */
+/* Navbar Author Credit & Citation Modal */
 .sidebar-footer {
     padding: 14px 24px;
     border-top: 1px solid var(--border-color);
@@ -2055,32 +2055,54 @@ body.dark-mode #map-loading {
     line-height: 1.4;
 }
 
-.sidebar-credit-authors {
-    font-weight: 600;
-    color: var(--text-main);
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
 }
 
-.sidebar-credit-title {
-    color: var(--text-muted);
-    font-style: italic;
-    margin-top: 2px;
-}
-
-.sidebar-cite-link {
-    margin-top: 6px;
-    padding: 0;
+.nav-credit {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
     background: none;
     border: none;
+    padding: 4px 6px;
+    border-radius: 6px;
     font-family: inherit;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--primary-color);
     cursor: pointer;
+    line-height: 1.25;
+    transition: background var(--transition);
 }
 
-.sidebar-cite-link:hover {
-    color: var(--primary-hover);
-    text-decoration: underline;
+.nav-credit:hover {
+    background: var(--bg-alt);
+}
+
+.nav-credit-authors {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-main);
+    white-space: nowrap;
+}
+
+.nav-credit:hover .nav-credit-authors {
+    color: var(--primary-color);
+}
+
+.nav-credit-title {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    font-style: italic;
+    white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+    .nav-credit-title {
+        display: none;
+    }
 }
 
 .cite-nav-btn {
@@ -2287,7 +2309,24 @@ body.dark-mode #map-loading {
 
 @media (max-width: 768px) {
     #view-nav {
-        padding: 0 12px;
+        padding: 0 8px;
+    }
+    .nav-right {
+        gap: 4px;
+    }
+    .nav-credit {
+        padding: 2px 4px;
+        line-height: 1.15;
+    }
+    .nav-credit-authors {
+        font-size: 0.62rem;
+        white-space: normal;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+    }
+    .nav-credit-year {
+        display: none;
     }
     .cite-nav-btn span {
         display: none;

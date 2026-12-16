@@ -148,6 +148,7 @@ window.loadScriptOnce = function(url) {
     // Citation Modal
     const citeModal = document.getElementById('cite-modal');
     const openCiteBtn = document.getElementById('open-cite-btn');
+    const navCreditBtn = document.getElementById('nav-credit-btn');
     const sidebarCiteBtn = document.getElementById('sidebar-cite-btn');
     const closeCiteBtn = document.getElementById('close-cite');
     const downloadBibBtn = document.getElementById('download-bib-btn');
@@ -161,6 +162,7 @@ window.loadScriptOnce = function(url) {
     }
 
     if (openCiteBtn) openCiteBtn.addEventListener('click', openCiteModal);
+    if (navCreditBtn) navCreditBtn.addEventListener('click', openCiteModal);
     if (sidebarCiteBtn) sidebarCiteBtn.addEventListener('click', openCiteModal);
     if (closeCiteBtn) closeCiteBtn.addEventListener('click', closeCiteModal);
 
