@@ -62,6 +62,7 @@ function scanSearch(query, limit) {
     hits.sort((x, y) => x[0] - y[0] || y[1] - x[1]);
     return hits.slice(0, limit).map(h => h[2]);
 }
+window.scanSearch = scanSearch;
 
 function debounce(func, wait) {
     let timeout;
@@ -107,15 +108,17 @@ function setupSearchUI() {
 
         const topIds = matchedIds.slice(0, 15);
 
+        const esc = window.escapeHtml || (s => String(s ?? ''));
         topIds.forEach(id => {
             const doc = window.appState.dataById[id];
             if (!doc) return;
 
             const item = document.createElement('div');
             item.className = 'search-result-item';
+            const worksMeta = doc.w ? ` • ${doc.w.toLocaleString()} works` : '';
             item.innerHTML = `
-                <div class="search-result-name">${doc.n}</div>
-                <div class="search-result-meta">${doc.t || 'Unknown'} • ${doc.c || 'Unknown'}</div>
+                <div class="search-result-name">${esc(doc.n)}</div>
+                <div class="search-result-meta">${esc(doc.t || 'Unknown')} • ${esc(doc.c || 'Unknown')}${worksMeta}</div>
             `;
 
             item.addEventListener('click', () => {

@@ -393,12 +393,13 @@
             }
 
             if (candidates.length > 0) {
+                const esc = window.escapeHtml || (s => String(s ?? ''));
                 const top = [...candidates].sort((a, b) => b.w - a.w).slice(0, 2);
                 notableEl.innerHTML = `
                     <div class="temporal-notable-title">Notable founded (${top[0].y}${top.length > 1 && top[1].y !== top[0].y ? '–' + top[1].y : ''})</div>
                     ${top.map(inst => `
-                        <div class="temporal-notable-item" data-id="${inst.id}" data-lat="${inst.lat}" data-lng="${inst.lng}">
-                            <span class="temporal-notable-name">${inst.n}</span>
+                        <div class="temporal-notable-item" data-id="${esc(inst.id)}" data-lat="${inst.lat}" data-lng="${inst.lng}">
+                            <span class="temporal-notable-name">${esc(inst.n)}</span>
                             <span class="temporal-notable-yr">${inst.y}</span>
                         </div>
                     `).join('')}
@@ -523,10 +524,11 @@
         const hit = findNearestVisiblePoint(e.containerPoint);
         const mapDiv = document.getElementById('temporal-map');
         if (hit && tooltipEl) {
+            const esc = window.escapeHtml || (s => String(s ?? ''));
             mapDiv.style.cursor = 'pointer';
             tooltipEl.innerHTML = `
-                <div style="font-weight:600">${hit.n}</div>
-                <div style="font-size:0.72rem; color:var(--text-muted)">Founded ${hit.y} • ${hit.t}${hit.c ? ' • ' + hit.c : ''}</div>
+                <div style="font-weight:600">${esc(hit.n)}</div>
+                <div style="font-size:0.72rem; color:var(--text-muted)">Founded ${hit.y} • ${esc(hit.t)}${hit.c ? ' • ' + esc(hit.c) : ''}</div>
             `;
             tooltipEl.style.left = `${e.containerPoint.x + 14}px`;
             tooltipEl.style.top = `${e.containerPoint.y + 14}px`;
@@ -582,9 +584,16 @@
         });
     }
 
-    // Listen to filter changes
+    // Listen to filter and theme changes
     window.addEventListener('filtersApplied', () => {
         rebuildDataset(hasAutoPlayedOnce);
+    });
+
+    window.addEventListener('themeChanged', () => {
+        if (viewEl && viewEl.classList.contains('active')) {
+            drawSparkline();
+            drawFrame();
+        }
     });
 
     // Global hooks for ui.js

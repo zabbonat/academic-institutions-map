@@ -74,6 +74,7 @@ function getColorForType(type) {
     }
     return window.appState.colors[type];
 }
+window.getColorForType = getColorForType;
 
 // One SVG pin icon per color, shared by all markers
 const iconCache = {};
@@ -306,6 +307,7 @@ async function loadData() {
             }
         }));
 
+        handleInitialDeepLink();
         loadExtras();
     } catch (error) {
         console.error('Error loading map data:', error);
@@ -334,12 +336,55 @@ async function loadExtras() {
     window.dispatchEvent(new CustomEvent('extrasLoaded'));
 }
 
+// Handle URL deep-linking (?view=..., ?inst=..., ?compare=id1,id2,...)
+function handleInitialDeepLink() {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const viewParam = params.get('view');
+        const instParam = (params.get('inst') || params.get('ror') || '').trim().replace(/^https?:\/\/ror\.org\//i, '');
+        const compareParam = params.get('compare');
+
+        if (viewParam && ['map', 'dashboard', 'network', 'temporal'].includes(viewParam)) {
+            if (window.switchToView) window.switchToView(viewParam);
+        }
+
+        if (compareParam) {
+            const ids = compareParam
+                .split(',')
+                .map(s => s.trim().replace(/^https?:\/\/ror\.org\//i, ''))
+                .filter(id => window.appState.dataById[id])
+                .slice(0, 4);
+            if (ids.length > 0) {
+                window.appState.compareList = ids;
+                window.dispatchEvent(new CustomEvent('compareListUpdated'));
+                if (window.openComparisonModal) window.openComparisonModal();
+            }
+        }
+
+        if (instParam && window.appState.dataById[instParam]) {
+            if (viewParam === 'network' && window.showNetwork) {
+                window.showNetwork(instParam);
+                if (window.showDetail) window.showDetail(instParam);
+            } else {
+                setTimeout(() => window.flyToInstitution(instParam), 120);
+            }
+        }
+    } catch (err) {
+        console.warn('Could not parse URL parameters:', err);
+    }
+}
+
 // Fly to specific institution
 window.flyToInstitution = function(ror_id) {
     const inst = window.appState.dataById[ror_id];
     if (!inst) return;
+    const mapView = document.getElementById('map-view');
+    if (mapView && !mapView.classList.contains('active') && window.switchToView) {
+        window.switchToView('map');
+    }
     if (inst._pt) {
         const map = window.appState.map;
+        map.invalidateSize();
         const [lng, lat] = inst._pt.geometry.coordinates;
         let target = L.latLng(lat, lng);
         // On phones the detail sheet covers the lower part: keep the institution above it

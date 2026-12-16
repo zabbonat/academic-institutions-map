@@ -66,38 +66,45 @@ window.loadScriptOnce = function(url) {
     };
 
     // View Switching
+    window.switchToView = function(targetView) {
+        const tab = Array.from(navTabs).find(t => t.dataset.view === targetView);
+        if (!tab) return;
+
+        navTabs.forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+
+        viewContainers.forEach(vc => {
+            if (vc.id === `${targetView}-view`) {
+                vc.classList.remove('hidden');
+                vc.classList.add('active');
+            } else {
+                vc.classList.add('hidden');
+                vc.classList.remove('active');
+            }
+        });
+
+        if (targetView !== 'temporal' && window.pauseTemporalPlayback) {
+            window.pauseTemporalPlayback();
+        }
+
+        if (targetView === 'map') {
+            if (window.appState && window.appState.map) {
+                setTimeout(() => window.appState.map.invalidateSize(), 50);
+            }
+        } else if (targetView === 'dashboard') {
+            if (window.renderDashboard) window.renderDashboard();
+        } else if (targetView === 'temporal') {
+            if (window.activateTemporalView) window.activateTemporalView();
+        }
+    };
+
     navTabs.forEach(tab => {
         tab.onclick = () => {
             const targetView = tab.dataset.view;
-            
-            navTabs.forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
-
-            viewContainers.forEach(vc => {
-                if (vc.id === `${targetView}-view`) {
-                    vc.classList.remove('hidden');
-                    vc.classList.add('active');
-                } else {
-                    vc.classList.add('hidden');
-                    vc.classList.remove('active');
-                }
-            });
-
-            if (targetView !== 'temporal' && window.pauseTemporalPlayback) {
-                window.pauseTemporalPlayback();
-            }
-
             if (mobileQuery.matches) {
                 document.getElementById('detail-panel').classList.add('hidden');
             }
-
-            if (targetView === 'map') {
-                window.appState.map.invalidateSize();
-            } else if (targetView === 'dashboard') {
-                if (window.renderDashboard) window.renderDashboard();
-            } else if (targetView === 'temporal') {
-                if (window.activateTemporalView) window.activateTemporalView();
-            }
+            window.switchToView(targetView);
         };
     });
 
@@ -164,8 +171,20 @@ window.loadScriptOnce = function(url) {
     }
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && citeModal && !citeModal.classList.contains('hidden')) {
+        if (e.key !== 'Escape') return;
+        if (citeModal && !citeModal.classList.contains('hidden')) {
             closeCiteModal();
+            return;
+        }
+        const compareModal = document.getElementById('compare-modal');
+        if (compareModal && !compareModal.classList.contains('hidden')) {
+            compareModal.classList.add('hidden');
+            return;
+        }
+        const detailPanel = document.getElementById('detail-panel');
+        if (detailPanel && !detailPanel.classList.contains('hidden')) {
+            const closeDetailBtn = document.getElementById('close-detail');
+            if (closeDetailBtn) closeDetailBtn.click();
         }
     });
 
@@ -191,6 +210,8 @@ window.loadScriptOnce = function(url) {
             }
         });
     }
+
+    window.copyTextToClipboard = copyTextWithFallback;
 
     document.querySelectorAll('[data-copy-target]').forEach(btn => {
         const defaultLabel = btn.textContent;
