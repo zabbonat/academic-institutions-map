@@ -230,6 +230,7 @@ function renderDetailContent(data) {
                 if (window.innerWidth <= 768) {
                     const sb = document.getElementById('sidebar');
                     if (sb) sb.classList.remove('open');
+                    document.getElementById('detail-panel').classList.add('hidden');
                 }
             }
         };
@@ -239,7 +240,12 @@ function renderDetailContent(data) {
     content.querySelectorAll('.tag.clickable[data-field]').forEach(tag => {
         tag.onclick = () => {
             const field = tag.dataset.field;
-            if (window.filterByDiscipline) window.filterByDiscipline(field);
+            if (window.filterByDiscipline) {
+                window.filterByDiscipline(field);
+                if (window.innerWidth <= 768) {
+                    document.getElementById('detail-panel').classList.add('hidden');
+                }
+            }
         };
     });
 
